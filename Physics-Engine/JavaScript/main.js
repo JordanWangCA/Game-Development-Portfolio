@@ -64,6 +64,15 @@ let scrollLimits = {
     up: 1000,
     down: -1000
 }
+let levelStats = {
+    collectedBalls: 0,
+    minBalls: 0,
+    startTime: 0,
+    moves: 0,
+    targetMoves: 0,
+    targetBalls: 0,
+    targetTime: 0,
+}
 let zoomMin = 1 / 2
 let zoomMax = 2
 function scroll(relative = false) {
@@ -90,6 +99,14 @@ function sq(a) {
 }
 function clamp(value, lower, upper) {
     return max(lower, min(upper, value))
+}
+function clampScroll() {
+    let topleft = screenToWorld(0, 0)
+    let bottomright = screenToWorld(canvas.width, canvas.height)
+    if (topleft.x < scrollLimits.left) scrollx = scrollLimits.left + canvas.width / 2
+    if (bottomright.x > scrollLimits.right) scrollx = scrollLimits.right + canvas.width / 2 - canvas.width / zoom
+    if (topleft.y > scrollLimits.up) scrolly = scrollLimits.up - canvas.height / 2
+    if (bottomright.y < scrollLimits.down) scrolly = scrollLimits.down + canvas.height / zoom - canvas.height / 2
 }
 let pointProjSegmentReturn = { x: 0, y: 0, t: 0 }
 function pointProjSegment(x, y, x1, y1, x2, y2) {
@@ -131,6 +148,15 @@ function updateScreen() {
     screen.right = bottomright.x
     screen.down = bottomright.y
 }
+function text(text, x, y, size) {
+    beginPath()
+    font = `Bold ${size}px Ubuntu, sans-serif`
+    fillStyle = '#000'
+    strokeStyle = '#fff'
+    lineWidth = size / 60
+    fillText(text, x, y)
+    strokeText(text, x, y)
+}
 
 let fpsLimit = 60
 let nextFrame = time
@@ -140,25 +166,21 @@ let simulationSpeed = 0
 let ticksThisSecond = 0
 let ticks = 0
 
-function animationFrame() {
+function animationFrame() { // raf
     save()
     resetTransform();
     fillStyle = '#999'
     fillRect(0, 0, canvas.width, canvas.height);
     restore()
-    if (mouse[1] || mouse[0] && !mouse.closestBall && !mouse.draggedBall) {
+    if ((mouse[1] || mouse[0] && !mouse.draggedBall && !mouse.draggedBall) && gameState == 'active') {
         scrollx -= (mouse.sx - mouse.last.x) / zoom
         scrolly += (mouse.sy - mouse.last.y) / zoom
-        let topleft = screenToWorld(0, 0)
-        let bottomright = screenToWorld(canvas.width, canvas.height)
-        if (topleft.x < scrollLimits.left) scrollx = scrollLimits.left + canvas.width / 2
-        if (bottomright.x > scrollLimits.right) scrollx = scrollLimits.right + canvas.width / 2 - canvas.width / zoom
-        if (topleft.y > scrollLimits.up) scrolly = scrollLimits.up - canvas.height / 2
-        if (bottomright.y < scrollLimits.down) scrolly = scrollLimits.down + canvas.height / zoom - canvas.height / 2
+        clampScroll()
         updateScreen()
     }
     while (nextFrame < time) nextFrame += 1000 / fpsLimit
     mouse.tick()
+    continueBtn.tick()
     for (let i = 0; i < ticksPerSecond / fpsLimit; i++) {
         ticks++
         ticksThisSecond++
@@ -166,21 +188,31 @@ function animationFrame() {
         iterRun(balls, 'addBoundingBox')
         iterRun(surfaces, 'addBoundingBox')
         iterRun(connections, 'addBoundingBox')
+        if (pipe) pipe.tick()
         iterRun(balls, 'calculateForces')
         iterRun(balls, 'move')
+        refreshSuckedStructure()
         if (time > nextFrame) { break }
     }
+    if (pipe) pipe.draw()
     iterRun(walls, 'draw')
     iterRun(connections, 'draw')
     mouse.drawConnections()
     iterRun(balls, 'draw')
+    continueBtn.draw()
+    if (gameState == 'completed') {
+        completeScreen.tick()
+        completeScreen.draw()
+    }
     mouse.draw()
     resetTransform()
     save()
     textAlign = 'right'
-    font = 'Bold 30px sans-serif'
-    fillStyle = '#000'
-    fillText(floor(simulationSpeed * 100) + "%", canvas.width, canvas.height - 17)
+    text(floor(simulationSpeed * 100) + "%", canvas.width, canvas.height - 17, 30)
+    textAlign = 'left'
+    text("Collected: " + levelStats.collectedBalls + "/" + levelStats.minBalls, 0, canvas.height - 17, 45)
+    mouse.updateLast()
+
     restore()
     if (time < nextFrame) {
         setTimeout(animationFrame, nextFrame - time)
@@ -225,6 +257,7 @@ class Ball {
         this.connections = []
         this.structureMove = {}
         this.autoMove = {}
+        this.suckPath = null;
     }
     addBoundingBox() { // Ball.addBoundingBox
         const { x, y, size, bound, lastBound, connections, structureMove } = this
@@ -305,30 +338,38 @@ class Ball {
     }
     inTriangle() { // Ball.inTriangle
         let { x, y } = this
+        let triangleRange = 35
+
         for (let i = 0; i < triangles.length; i++) {
             let { a, b, c } = triangles[i]
             if (!a.connectedTo(b) || !b.connectedTo(c) || !c.connectedTo(a)) {
                 triangles.splice(i, 1)
+                continue
             }
             let denom = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y)
             if (denom == 0) continue
             let alpha = ((b.y - c.y) * (x - c.x) + (c.x - b.x) * (y - c.y)) / denom
             let beta = ((c.y - a.y) * (x - c.x) + (a.x - c.x) * (y - c.y)) / denom
             let gamma = 1.0 - alpha - beta;
-            let triangleRange = 35
             let closestAB = pointProjSegment(x, y, a.x, a.y, b.x, b.y)
             let distanceAB = norm(x, y, closestAB.x, closestAB.y)
             let closestBC = pointProjSegment(x, y, b.x, b.y, c.x, c.y)
             let distanceBC = norm(x, y, closestBC.x, closestBC.y)
             let closestCA = pointProjSegment(x, y, c.x, c.y, a.x, a.y)
             let distanceCA = norm(x, y, closestCA.x, closestCA.y)
-            if (
-                alpha >= 0 && beta >= 0 && gamma >= 0 ||
-                min(distanceAB, distanceBC, distanceCA) <= sq(triangleRange)
-            ) {
+            if (alpha >= 0 && beta >= 0 && gamma >= 0 || min(distanceAB, distanceBC, distanceCA) <= sq(triangleRange)) {
                 return true
             }
         }
+
+        for (let connection of connections) {
+            let { a, b } = connection
+            let closest = pointProjSegment(x, y, a.x, a.y, b.x, b.y)
+            if (norm(x, y, closest.x, closest.y) <= sq(triangleRange)) {
+                return true
+            }
+        }
+
         return false
     }
     remove() { // Ball.remove
@@ -498,12 +539,65 @@ class Ball {
             force.y += fnet * ny
         }
 
+        // pipe sucking
+        let dx = pipe.x - x
+        let dy = pipe.y - y
+        let d = dist(dx, dy)
+        if (d < pipe.range && pipe.active) {
+            let nx = dx / d
+            let ny = dy / d
+            let f = pipe.strength * d / pipe.range
+            force.x += nx * f
+            force.y += ny * f
+            if (connections.length) {
+                this.suckPath = 'pipe'
+                seenId++
+                this.seen = seenId
+                let q = [this]
+                while (q.length) {
+                    let ball = q.splice(0, 1)[0]
+                    for (let connection of ball.connections) {
+                        let other = connection.other(ball)
+                        if (other.seen == seenId) continue
+                        other.seen = seenId
+                        other.suckPath = connection
+                        q.push(other)
+                    }
+                }
+            } else {
+                if (d < pipe.range / 2) {
+                    this.pipeSucked = true
+                    return
+                }
+            }
+        } else if (this.suckPath == 'pipe') {
+
+            this.suckPath = null
+            seenId++
+            this.seen = seenId
+            let q = [this]
+            while (q.length) {
+                let ball = q.splice(0, 1)[0]
+                for (let connection of ball.connections) {
+                    let other = connection.other(ball)
+                    if (other.seen == seenId) continue
+                    other.seen = seenId
+                    other.suckPath = null
+                    q.push(other)
+                }
+            }
+        }
+
+
+
         //air resistance
         let rvx = vx - wind.vx
         let rvy = vy - wind.vy
         let rvmag = dist(rvx, rvy)
         force.x -= wind.drag * rvmag * rvx
         force.y -= wind.drag * rvmag * rvy
+
+
         this.force = force
     }
     move() { // Ball.move
@@ -551,6 +645,18 @@ class Ball {
                 vx = 0
                 vy = 0
             }
+        } else if (this.pipeSucked) {
+            let dx = pipe.x - x
+            let dy = pipe.y - y
+            let d = dist(dx, dy)
+            vx = dx / d * 10
+            vy = dy / d * 10
+            x += vx * dt
+            y += vy * dt
+            if (d < 1) {
+                this.remove()
+                levelStats.collectedBalls++
+            }
         } else if (structureMove.active) {
             vx = 0
             vy = 0
@@ -560,15 +666,23 @@ class Ball {
                 let prev = structureMove.previousNode
                 let next = structureMove.currentConnection.other(prev)
                 let t = structureMove.t
-                t += 0.05 / dist(prev.x, prev.y, next.x, next.y)
+                t += (prev.suckPath ? 0.1 : 0.05) / dist(prev.x, prev.y, next.x, next.y)
                 if (t > 1) {
                     structureMove.previousNode = next
-                    let possible = next.connections.sort((c2, c1) => {
-                        let b1 = c1.other(next)
-                        let b2 = c2.other(next)
-                        return norm(b1.x, b1.y, mouse.x, mouse.y) - norm(b2.x, b2.y, mouse.x, mouse.y)
-                    })
-                    structureMove.currentConnection = possible[parseInt(sqrt(randfloat(sq(possible.length))))]
+                    if (next.suckPath) {
+                        if (next.suckPath == 'pipe') {
+                            this.pipeSucked = true
+                            return
+                        }
+                        structureMove.currentConnection = next.suckPath
+                    } else {
+                        let possible = next.connections.sort((c2, c1) => {
+                            let b1 = c1.other(next)
+                            let b2 = c2.other(next)
+                            return norm(b1.x, b1.y, mouse.x, mouse.y) - norm(b2.x, b2.y, mouse.x, mouse.y)
+                        })
+                        structureMove.currentConnection = possible[parseInt(sqrt(randfloat(sq(possible.length))))]
+                    }
                     t--
                     prev = structureMove.previousNode
                     next = structureMove.currentConnection.other(prev)
@@ -591,7 +705,7 @@ class Ball {
         this.vx = vx
         this.vy = vy
     }
-    draw() {
+    draw() { // ball.draw
         const { x, y, size, type } = this
         let { left, right, up, down } = screen
         if (x + size < left || x - size > right || y - size > up || y + size < down) return
@@ -624,6 +738,33 @@ class Ball {
         }
 
         restore()
+    }
+}
+
+function refreshSuckedStructure() {
+    seenId++
+    for (let ball of balls) {
+        if (!ball.connections.length || ball.seen == seenId) continue
+        let seen = [ball]
+        let q = [ball]
+        ball.seen = seenId
+        let connected = false
+        while (q.length) {
+            let ball = q.splice(0, 1)[0]
+            if (ball.suckPath == 'pipe') connected = true
+            for (let connection of ball.connections) {
+                let other = connection.other(ball)
+                if (other.seen == seenId) continue
+                other.seen = seenId
+                q.push(other)
+                seen.push(other)
+            }
+        }
+        if (connected == false) {
+            for (let ball of seen) {
+                ball.suckPath = null
+            }
+        }
     }
 }
 
@@ -905,7 +1046,7 @@ class Wall {
     }
     draw() {
         let { surfaces, id } = this
-        ctx.save()
+        save()
         scroll()
         if (id == 'basic') {
             beginPath()
@@ -929,9 +1070,97 @@ class Wall {
             stroke()
         }
 
-        ctx.restore()
+        restore()
     }
 }
+
+class Pipe {
+    constructor(type, ...path) {
+        this.path = []
+        for (let i = 0; i < path.length; i += 2) {
+            this.path.push([path[i], path[i + 1]])
+        }
+        this.x = this.path[0][0]
+        this.y = this.path[0][1]
+        this.type = type
+        this.active = false
+        this.previousActive = false
+        this.strength = 15
+        this.range = 50
+    }
+    tick() { // Pipe.tick
+        let { path, range, x, y } = this
+        this.active = false
+        if (gameState !== 'active') return
+        for (let ball of balls) {
+            if (ball.connections.length && norm(ball.x, ball.y, x, y) < sq(range)) {
+                this.active = true
+            }
+        }
+        if (this.previousActive && !this.active) {
+            for (let ball of balls) {
+                if (norm(ball.x, ball.y, x, y) < sq(range) && mouse.draggedBall != ball) {
+                    ball.pipeSucked = true
+                }
+            }
+        }
+        this.previousActive = this.active
+    }
+    draw() { // Pipe.draw
+        let { path, active } = this
+        save()
+        scroll()
+        beginPath()
+        moveTo(path[0][0], path[0][1])
+        for (let i = 0; i < path.length - 1; i++) {
+            let next = path[i + 1]
+            lineTo(next[0], next[1])
+        }
+        lineWidth = 30
+        strokeStyle = '#555'
+        stroke()
+        lineWidth = 37
+        strokeStyle = '#333'
+        for (let i = 0; i < path.length - 1; i++) {
+            let cur = path[i]
+            let next = path[i + 1]
+            let dx = next[0] - cur[0]
+            let dy = next[1] - cur[1]
+            let nx = dx / dist(dx, dy)
+            let ny = dy / dist(dx, dy)
+            beginPath()
+            let e = 34
+            let b = lineWidth / 2
+            if (i) {
+                moveTo(cur[0] - nx * b, cur[1] - ny * b)
+                lineTo(cur[0] + nx * e, cur[1] + ny * e)
+            } else {
+                save()
+                translate(cur[0], cur[1])
+                if (active) {
+                    let s = 1.05 + 0.05 * sin(ticks / 100)
+                    scale(s, s)
+                }
+                moveTo(ny * 25, 0)
+                lineTo(-ny * 25, 0)
+                lineTo(-ny * b, ny * 30)
+                lineTo(ny * b, ny * 30)
+                lineTo(ny * 25, 0)
+                fillStyle = '#333'
+                fill()
+                beginPath()
+                restore()
+            }
+            moveTo(next[0] + nx * b, next[1] + ny * b)
+            lineTo(next[0] - nx * e, next[1] - ny * e)
+            stroke()
+        }
+        stroke()
+        restore()
+    }
+}
+
+let pipe = null
 
 function wall(id, ...path) {
     walls.push(new Wall(path, id))
@@ -939,14 +1168,36 @@ function wall(id, ...path) {
 
 let surfaces = []
 
+let gameState = 'menu'
+
+let levelInfo = { 1: [4, 12, 3, 3] }
+
 function setupLevel(level) {
+    gameState = 'active'
+    let stats = levelInfo[level] ?? [0, 0, 0, 0]
+    levelStats = {
+        collectedBalls: 0,
+        moves: 0,
+        startTime: time,
+        minBalls: stats[0],
+        targetBalls: stats[1],
+        targetMoves: stats[2],
+        targetTime: stats[3],
+    }
     if (level == 1) {
         createSquare(0, 100)
-        wall('basic', -700, -500, -700, -300, -500, -150, -300, -50, -100, 0, 200, 0,400,-50, 500, -100, 600, -150, 700, -150, 800, -100, 900,-75, 1000, -50, 1000, -500)
-        wall('transparent', -700, -500, 1000, -500, 1000, 1000, -700, 1000)
-        for (let i = 0;i<5;i++) {
-            ball(randfloat(0,100),randfloat(100,200),'black')
+        wall('basic', -700, -500, -700, -300, -500, -150, -300, -50, -100, 0, 200, 0, 400, -50, 500, -100, 600, -150, 700, -150, 800, -100, 900, -75, 1000, -50, 1000, -500)
+        wall('transparent', -700, -500, 1000, -500, 1000, 3000, -700, 3000)
+        for (let i = 0; i < 10; i++) {
+            ball(randfloat(0, 100), randfloat(100, 200), 'black')
         }
+        for (let i = 0; i < 2; i++) {
+            ball(randfloat(-600, 0), randfloat(500, 900), 'black')
+        }
+        for (let i = 0; i < 3; i++) {
+            ball(randfloat(100, 900), randfloat(500, 900), 'black')
+        }
+        pipe = new Pipe('basic', 50, 400, 50, 600, -75, 600, -75, 750, 100, 750, 100, 1200)
         scrollLimits = {
             zoomMin: 2,
             zoomMax: 3,
@@ -1015,6 +1266,14 @@ class Mouse {
         return closestBalls.slice(0, maxConnections)
 
     }
+    updateLast() {
+        let { last, sx, sy } = this
+        last.x = sx
+        last.y = sy
+        last[0] = this[0]
+        last[1] = this[1]
+        last[2] = this[2]
+    }
     tick() { // Mouse.tick
         let { sx, sy, path, last, draggedBall, throwPath } = this
         this.x = screenToWorld(sx, sy).x
@@ -1036,6 +1295,8 @@ class Mouse {
         path.push([x, y])
         while (path.length > 100) path.shift()
 
+        if (gameState != 'active') return
+
         throwPath.push({ x: x, y: y, t: time })
         while (time - throwPath[0].t > 100) {
             throwPath.shift()
@@ -1043,7 +1304,7 @@ class Mouse {
 
         let closest = 1e9
         let closestBall = null
-        let grabRange = 50 / zoom
+        let grabRange = 100 / zoom
         let left = floor((x - grabRange) / boundingBoxSize)
         let right = floor((x + grabRange) / boundingBoxSize) + 1
         let down = floor((y - grabRange) / boundingBoxSize)
@@ -1069,7 +1330,7 @@ class Mouse {
                 draggedBall.connections[0].remove()
             }
         }
-        if (mouse[0] && !draggedBall) {
+        if (mouse[0] && !mouse.last[0] && !draggedBall) {
             this.draggedBall = closestBall
             if (this.draggedBall) {
                 this.draggedBall.structureMove.active = false
@@ -1091,6 +1352,7 @@ class Mouse {
                     draggedBall.vy = clamp(vy * power, -maxThrowSpeed, maxThrowSpeed)
                 }
                 if (norm(draggedBall.vx, draggedBall.vy) < 50) {
+                    levelStats.moves++
                     draggedBall.vx = 0
                     draggedBall.vy = 0
                     if (connections.lineConnection) {
@@ -1107,18 +1369,14 @@ class Mouse {
         }
 
         this.closestBall = closestBall
-        last.x = sx
-        last.y = sy
-        last[0] = this[0]
-        last[1] = this[1]
-        last[2] = this[2]
+
     }
-    draw() {
+    draw() { // mouse.draw
         const { closestBall, path, draggedBall } = this
 
         save()
         scroll()
-        if (closestBall || draggedBall) {
+        if (closestBall && !mouse[0] || draggedBall) {
             const { x, y } = draggedBall || closestBall
             let angle = time / 1000
             translate(x, y)
@@ -1216,6 +1474,102 @@ class Mouse {
     }
 }
 let mouse = new Mouse()
+
+let buttonInfo = { continue: { x: canvas.width - 325, y: -100, width: 300, height: 75 } }
+class Button {
+    constructor(id) {
+        this.id = id
+        let info = buttonInfo[id]
+        this.x = info?.x || 0
+        this.y = info?.y || 0
+        this.width = info?.width || 100
+        this.height = info?.height || 100
+        this.hovered = false
+        this.mouseDown = false
+    }
+    tick() {
+        let { id, x, y, width, height } = this
+        if (mouse.sx > x && mouse.sx < x + width && mouse.sy > y && mouse.sy < y + height) {
+            this.hovered = true
+            if (mouse[0] && !mouse.last[0]) {
+                this.mouseDown = true
+            }
+            if (!mouse[0] && mouse.last[0] && this.mouseDown) {
+                this.onclick()
+            }
+        } else {
+            this.hovered = false
+        }
+        if (!mouse[0]) {
+            this.mouseDown = false
+        }
+
+        if (id == 'continue') {
+            let targety = -height - 25
+            if (levelStats.collectedBalls >= levelStats.minBalls && gameState == 'active') {
+                targety = 25
+            }
+            this.x = canvas.width - width - 25
+            this.y += (targety - y) / 5
+            if (abs(this.y - targety) < 3) this.y = targety
+            this.targetexpand = this.hovered ? 1.1 : 1
+        }
+    }
+    onclick() {
+        let { id } = this
+        if (id == 'continue') {
+            gameState = 'completed'
+            completeScreen = new CompleteScreen()
+        }
+    }
+    draw() {
+        let { id, x, y, width, height, targetexpand } = this
+        save()
+        if (id == 'continue') {
+            beginPath()
+            let radius = 20
+            this.expand = this.expand || 0
+            this.expand += (targetexpand - this.expand) / 5
+            let e = this.expand
+            roundRect(x + (1 - e) * width / 2, y + (1 - e) * height / 2, width * e, height * e, radius * e)
+            fillStyle = '#06b500'
+            fill()
+            strokeStyle = '#058f00'
+            lineWidth = 5
+            stroke()
+            textAlign = 'center'
+            textBaseline = 'middle'
+            text('Continue', x + width / 2, y + height / 2, height * 0.6 * e)
+        }
+        restore()
+    }
+}
+let continueBtn = new Button('continue')
+
+class CompleteScreen {
+    constructor() {
+        this.start = time
+    }
+    tick() {
+        let o = screenToWorld(canvas.width/2, canvas.height/2)
+        zoom+=(targetZoom-zoom)/30
+        let n = screenToWorld(canvas.width/2, canvas.height/2)
+        scrollx -= n.x - o.x
+        scrolly -= n.y - o.y
+        clampScroll()
+        updateScreen()
+    }
+    draw() {
+        let { start } = this
+        save()
+        beginPath()
+        fillStyle = `rgba(100,100,100,${min(0.4, (time - start) / 1000)})`
+        fillRect(0, 0, canvas.width, canvas.height)
+        restore()
+    }
+}
+let completeScreen = null
+
 resize()
 updateScreen()
 document.body.style.cursor = 'none'
@@ -1256,5 +1610,6 @@ document.addEventListener('wheel', e => {
     let n = screenToWorld(mouse.sx, mouse.sy)
     scrollx -= n.x - o.x
     scrolly -= n.y - o.y
+    clampScroll()
     updateScreen()
 })
