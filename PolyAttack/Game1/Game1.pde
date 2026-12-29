@@ -2,6 +2,8 @@
 // Written by Jordan Wang
 // Written on Feb 5,2025
 
+// All help from https://processing.org/reference
+
 // Classes and variables
 class Window {
   // Attributes
@@ -173,7 +175,7 @@ class Enemy {
     if (type == 4) {
       size = 50;
       maxHealth = 80;
-      speed = 0.6;
+      speed = 1;
     }
     if (type == 5) {
       size = 100;
@@ -184,6 +186,11 @@ class Enemy {
       size = 35;
       maxHealth = 50;
       speed = 2;
+    }
+    if (type == 7) {
+      size = 80;
+      maxHealth = 150;
+      speed = 0;
     }
     if (type == -1) {
       size = 20;
@@ -220,6 +227,15 @@ class Enemy {
     float dir = atan2(x-player.x, y-player.y);
     x += (targetx-x)*0.1;
     y += (targety-y)*0.1;
+    if (type == 7){
+      angle+=0.02;
+      if (millis()-lastAttack>1000){
+        lastAttack = millis();
+        for (float a = PI/4; a < TWO_PI; a += PI/4) {
+          enemies.add(new Enemy(x+sin(a) * 20, y+cos(a) * 20, -1, a+angle));
+        }
+      }
+    }
     if (type == -1) {
       targetx += cos(angle+PI/2)*speed;
       targety -= sin(angle+PI/2)*speed;
@@ -234,7 +250,7 @@ class Enemy {
         targetx += sin(dir)*speed;
         targety += cos(dir)*speed;
       }
-      if (millis()-lastAttack>2000) {
+      if (millis()-lastAttack>2500) {
         lastAttack = millis();
         enemies.add(new Enemy(x, y, -2, dir));
       }
@@ -290,6 +306,14 @@ class Enemy {
       rotate(-atan2(player.x-x, player.y-y)+PI);
       quad(-size/2, 0, size/2, 0, size, size, -size, size);
       rotate(atan2(player.x-x, player.y-y)-PI);
+    }
+    if (type == 7) {
+      fill(148, 3, 252, 255-255*deathTimer);
+      beginShape();
+      for (float a = 0; a < TWO_PI; a += PI / 4) {
+        vertex(sin(a+angle) * size, cos(a+angle) * size);
+      }
+      endShape(CLOSE);
     }
     if (type == -1) {
       fill(255, 174, 0, 255-255*deathTimer);
@@ -411,7 +435,7 @@ void spawnEnemies() {
         level++;
       }
     }
-    if ((randx-player.x)*(randx-player.x)+(randy-player.y)*(randy-player.y) > 10000) { // prevent enemies from spawning on player
+    if ((randx-player.x)*(randx-player.x)+(randy-player.y)*(randy-player.y) > 40000) { // prevent enemies from spawning on player
       enemies.add(new Enemy(randx, randy, level));
     }
   }
@@ -507,7 +531,7 @@ void checkGameOver() {
 // Global variabless
 ArrayList<Enemy> enemies = new ArrayList<Enemy>();
 int waveTimer = 0;
-int wave = 10;
+int wave = 60;
 boolean gameOver=false;
 int time;
 PFont font;
@@ -515,7 +539,7 @@ float spawnNextEnemy=1000;
 Window window = new Window(700, 1200, 200, 700);
 int[] keys = {0, 0, 0, 0};
 int[] reloadColors = {#9e9e9e, #c40000, #2676ff, #14ad00, #dbd144};
-float[] spawnChance = {0, 0.8, 0.92, 0.95, 0.98, 0.99};
+float[] spawnChance = {0, 0.8, 0.92, 0.95, 0.98, 0.99,0.995};
 boolean bossSpawned = false;
 
 // Runs once
@@ -534,7 +558,7 @@ void draw() {
   time = millis();
   window.move();
   checkGameOver();
-  // window.drawGrid(40);
+   //window.drawGrid(40);
   processLasers();
   processEnemies();
   if (!gameOver) {
