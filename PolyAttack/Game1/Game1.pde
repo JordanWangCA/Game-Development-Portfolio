@@ -87,14 +87,15 @@ class Player {
   int maxLoadedLasers = 2;
   int health = 100;
   int maxHealth = 100;
+  float movementSpeed = 1.1;
   Player(float _x, float _y) {
     x = _x;
     y = _y;
   }
   void move() {
     // Process player movements
-    player.x += (keys[0]+keys[3])*(1-abs(keys[1]+keys[2])*0.29289321881);
-    player.y += (keys[1]+keys[2])*(1-abs(keys[0]+keys[3])*0.29289321881);
+    player.x += (keys[0]+keys[3])*(1-abs(keys[1]+keys[2])*0.29289321881)*movementSpeed;
+    player.y += (keys[1]+keys[2])*(1-abs(keys[0]+keys[3])*0.29289321881)*movementSpeed;
     // Prevent player from going off the window
     if (player.x<window.left) {
       player.x = window.left;
@@ -116,13 +117,15 @@ class Player {
     fill(209, 144, 4);
     translate(x-window.left, y-window.up);
     rotate(-atan2(mouseX-x+window.left, mouseY-y+window.up)+PI);
-    quad(0, -16*size, -10*size, 14*size, 0, 4*size, 10*size, 14*size);
+    scale(size);
+    quad(0, -16, -10, 14, 0, 4, 10, 14);
     // Render reload circle
     noFill();
     resetMatrix();
     translate(x-window.left, y-window.up);
     rotate(-HALF_PI);
     strokeWeight(5);
+    scale(size);
     stroke(reloadColors[loadedLasers]);
     arc(0, 0, 75, 75, TWO_PI*(millis()-lastReload)/reloadSpeed, TWO_PI);
     if (loadedLasers<maxLoadedLasers) {
@@ -136,13 +139,14 @@ class Player {
 Player player = new Player(950, 450); // Create a new player
 ArrayList<laser> lasers = new ArrayList<laser>(); // Create a list of lasers
 class Enemy {
-  float x, y, health, size, maxHealth;
+  float x, y, health, size, maxHealth, deathTimer;
   Enemy(float _x, float _y) {
     x = _x;
     y = _y;
     size = 30;
     maxHealth = 30;
     health = maxHealth;
+    deathTimer = 0;
   }
   void move() {
     x -= sin(atan2(x-player.x, y-player.y));
@@ -151,17 +155,22 @@ class Enemy {
   void render() {
     noStroke();
     strokeCap(ROUND);
-    fill(0);
+    fill(0,0,0,255-255*deathTimer);
     rect(x-window.left-size, y-window.up-size, size*2, size*2);
-    strokeWeight(10);
-    stroke(100);
-    line(x-window.left-size+5, y-window.up-size-12, x-window.left+size-5, y-window.up-size-12);
-    stroke(6, 181, 0);
-    strokeWeight(11);
-    line(x-window.left-size+5, y-window.up-size-12, x-window.left-size+5+health/maxHealth*(2*size-10), y-window.up-size-12);
+    if (deathTimer == 0){
+      strokeWeight(10);
+      stroke(100);
+      line(x-window.left-size+5, y-window.up-size-12, x-window.left+size-5, y-window.up-size-12);
+      stroke(6, 181, 0);
+      strokeWeight(11);
+      line(x-window.left-size+5, y-window.up-size-12, x-window.left-size+5+health/maxHealth*(2*size-10), y-window.up-size-12);
+    }
   }
   void damage(float amount) {
     health -= amount;
+    if (health <= 0) {
+      deathTimer = 0.1;
+    }
   }
 } // End of class
 ArrayList<Enemy> enemies = new ArrayList<Enemy>();
@@ -175,13 +184,22 @@ void setup() {
 void draw() {
   window.move();
   background(200); // Grey background
-  player.move();
-  if (random(255)<1) {
-    enemies.add(new Enemy(random(1920), random(1000)));
+  // Background grid
+  strokeWeight(0);
+  stroke(0);
+  for (float i = 40-window.left%40; i<window.right-window.left; i+=40) {
+    line(i, 0, i, window.down-window.up);
   }
-  for (int i = 0; i<enemies.size(); i++) {
-    enemies.get(i).move();
-    enemies.get(i).render();
+  for (float i = 40-window.up%40; i<window.down-window.up; i+=40) {
+    line(0, i, window.right-window.left, i);
+  }
+  player.move();
+  if (random(255)<1) { // Spawn enemy randomly
+    float randx = random(1920);
+    float randy = random(1000);
+    if ((randx-player.x)*(randx-player.x)+(randy-player.y)*(randy-player.y) > 10000){ // prevent enemies from spawning on player
+      enemies.add(new Enemy(random(1920), random(1000)));
+    }
   }
   if (millis() - player.lastReload > player.reloadSpeed) { // Reload lasers
     player.lastReload = millis();
@@ -198,15 +216,6 @@ void draw() {
     player.loadedLasers -= 1;
     lasers.add(new laser(player.x, player.y, sin(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)), cos(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up))));
   }
-  // Background grid
-  strokeWeight(0);
-  stroke(0);
-  for (float i = 40-window.left%40; i<window.right-window.left; i+=40) {
-    line(i, 0, i, window.down-window.up);
-  }
-  for (float i = 40-window.up%40; i<window.down-window.up; i+=40) {
-    line(0, i, window.right-window.left, i);
-  }
   for (int i = lasers.size()-1; i>=0; i--) { // Process each laser
     if (lasers.get(i).move()) {
       lasers.remove(i); // Remove laser if laser hit wall
@@ -214,13 +223,23 @@ void draw() {
       lasers.get(i).render();
       for (int j = enemies.size()-1; j>=0; j--) { // Loop through enemies
         if ((lasers.get(i).x-enemies.get(j).x)*(lasers.get(i).x-enemies.get(j).x)+(lasers.get(i).y-enemies.get(j).y)*(lasers.get(i).y-enemies.get(j).y)<enemies.get(j).size*enemies.get(j).size) {
-          enemies.get(j).damage(lasers.get(i).damage);
-          lasers.remove(i);
-          if (enemies.get(j).health<=0) {
-            enemies.remove(j);
+          if (enemies.get(j).deathTimer == 0) {
+            enemies.get(j).damage(lasers.get(i).damage);
+            lasers.remove(i);
+            break;
           }
-          break;
         }
+      }
+    }
+  }
+  for (int i = 0; i<enemies.size(); i++) { // Process each enemy
+    enemies.get(i).move();
+    enemies.get(i).render();
+    if (enemies.get(i).deathTimer > 0) {
+      enemies.get(i).deathTimer += 0.1;
+      enemies.get(i).size *= 1.05;
+      if (enemies.get(i).deathTimer > 1) {
+        enemies.remove(i);
       }
     }
   }
