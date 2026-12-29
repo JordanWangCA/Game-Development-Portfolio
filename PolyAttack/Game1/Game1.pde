@@ -244,7 +244,7 @@ class Enemy {
     if (type == 17 || type == 18) {
       type = 16;
     }
-    if (type == 20 || type == 21) {
+    if (type > 19) {
       type = 19;
     }
     if (type == 0) {
@@ -1067,7 +1067,7 @@ class Enemy {
       quad(size, 0, 0, size, -size, 0, 0, -size);
     }
     size = size/0.9;
-    if (deathTimer == 0 && type != -7) {
+    if (deathTimer == 0 && type != -7 && type != 19 && type != -8) {
       scale(1);
       strokeWeight(10);
       stroke(100);
@@ -1636,7 +1636,9 @@ void setup() {
   size(150, 150);
   frameRate(60);
   //player.reloadSpeed = 30;
-  //player.shrinkRate = 0;
+  //player.shrinkRate = 0.01;
+  //player.DMCAChance = 1;
+  //player.laserPenetration = 10000;
 }
 
 // Runs continuously every frame
@@ -2089,5 +2091,3 @@ void mousePressed() {
     }
   }
 }
-
-
