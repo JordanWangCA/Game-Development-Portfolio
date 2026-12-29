@@ -233,7 +233,13 @@ class Ball {
                 }
             }
         }
-        if (mouse.draggedBall == this && !connections.length) return
+        if (mouse.draggedBall == this && !connections.length) {
+            lastBound.left = left
+            lastBound.right = left
+            lastBound.up = down
+            lastBound.down = down
+            return
+        }
         for (let i = left; i < right; i++) {
             for (let j = down; j < up; j++) {
                 if (!boundingBoxes[j]) boundingBoxes[j] = {}
@@ -280,18 +286,22 @@ class Ball {
             if (!a.connectedTo(b) || !b.connectedTo(c) || !c.connectedTo(a)) {
                 triangles.splice(i, 1)
             }
-            let x1 = a.x
-            let y1 = a.y
-            let x2 = b.x
-            let y2 = b.y
-            let x3 = c.x
-            let y3 = c.y
-            let denom = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3)
-            let alpha = ((y2 - y3) * (x - x3) + (x3 - x2) * (y - y3)) / denom
-            let beta = ((y3 - y1) * (x - x3) + (x1 - x3) * (y - y3)) / denom
+            let denom = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y)
+            if (denom == 0) continue
+            let alpha = ((b.y - c.y) * (x - c.x) + (c.x - b.x) * (y - c.y)) / denom
+            let beta = ((c.y - a.y) * (x - c.x) + (a.x - c.x) * (y - c.y)) / denom
             let gamma = 1.0 - alpha - beta;
-            let m = 0.3;
-            if (alpha >= -m && beta >= -m && gamma >= -m) {
+            let triangleRange = 35
+            let closestAB = pointProjSegment(x, y, a.x, a.y, b.x, b.y)
+            let distanceAB = norm(x, y, closestAB.x, closestAB.y)
+            let closestBC = pointProjSegment(x, y, b.x, b.y, c.x, c.y)
+            let distanceBC = norm(x, y, closestBC.x, closestBC.y)
+            let closestCA = pointProjSegment(x, y, c.x, c.y, a.x, a.y)
+            let distanceCA = norm(x, y, closestCA.x, closestCA.y)
+            if (
+                alpha >= 0 && beta >= 0 && gamma >= 0 ||
+                min(distanceAB, distanceBC, distanceCA) <= sq(triangleRange)
+            ) {
                 return true
             }
         }
@@ -519,7 +529,7 @@ class Ball {
             fill();
             beginPath()
             arc(x, y, size * 0.8, 0, 2 * pi);
-            fillStyle = '#00b312'
+            fillStyle = '#01a011'
             fill();
         }
 
@@ -545,11 +555,12 @@ function createSquare(x, y, type = 'black') {
 let connections = []
 let triangles = []
 class Connection {
-    constructor(a, b, c) {
+    constructor(a, b, ballConnection) {
         this.a = a
         this.b = b
         this.length = dist(a.x, a.y, b.x, b.y)
-        this.type = c || a.type
+        this.type = ballConnection?.type || a.type
+        this.ballConnection = ballConnection
         let stats = ballStats[this.type] || ballStats.black
         this.strength = stats.connectionStrength
         this.damp = stats.connectionDamp
@@ -559,7 +570,7 @@ class Connection {
         return this.a
     }
     remove() {
-        let { a, b } = this
+        let { a, b, ballConnection } = this
         for (let i = 0; i < a.connections.length; i++) {
             if (a.connections[i] == this) {
                 a.connections.splice(i, 1)
@@ -575,6 +586,11 @@ class Connection {
                 connections.splice(i, 1)
             }
         }
+        if (ballConnection) {
+            ballConnection.x = (a.x+b.x)/2
+            ballConnection.y = (a.y+b.y)/2
+            balls.push(ballConnection)
+        }
     }
     draw() {
         let { a, b, type } = this
@@ -588,7 +604,7 @@ class Connection {
             strokeStyle = 'rgba(255,255,255,0.7)'
         }
         if (type == 'green') {
-            strokeStyle = '#05a615'
+            strokeStyle = '#029f12'
         }
         beginPath()
         moveTo(a.x, a.y)
@@ -851,15 +867,26 @@ class Mouse {
                 }
             }
         }
-        if (draggedBall && draggedBall.connections.length && norm(draggedBall.x,draggedBall.y,x,y)>sq(50/zoom)) {
-            console.log(1)
-            draggedBall.connections.forEach(e=>e.remove())
+        if (draggedBall && draggedBall.connections.length && norm(draggedBall.x, draggedBall.y, x, y) > sq(50 / zoom)) {
+            while (draggedBall.connections.length) {
+                draggedBall.connections[0].remove()
+            }
         }
         if (mouse[0] && !draggedBall) {
             this.draggedBall = closestBall
         } else if (!mouse[0] && draggedBall) {
             if (!draggedBall.connections.length) {
-                if (throwPath.length) {
+                closestBall = draggedBall
+                let connections = this.findConnections()
+                if (connections.lineConnection) {
+                    connect(connections[0], connections[1], draggedBall)
+                    draggedBall.remove()
+                } else {
+                    for (let connection of connections) {
+                        connect(draggedBall, connection)
+                    }
+                }
+                if (throwPath.length && !draggedBall.connections.length) {
                     let first = throwPath[0]
                     let last = throwPath.at(-1)
                     let dt = max(1e-6, (last.t - first.t) / 1000)
@@ -869,16 +896,6 @@ class Mouse {
                     let power = 0.01
                     draggedBall.vx = clamp(vx * power, -maxThrowSpeed, maxThrowSpeed)
                     draggedBall.vy = clamp(vy * power, -maxThrowSpeed, maxThrowSpeed)
-                }
-                closestBall = draggedBall
-                let connections = this.findConnections()
-                if (connections.lineConnection) {
-                    connect(connections[0], connections[1], draggedBall.type)
-                    draggedBall.remove()
-                } else {
-                    for (let connection of connections) {
-                        connect(draggedBall, connection)
-                    }
                 }
             }
             this.draggedBall = null
@@ -904,7 +921,7 @@ class Mouse {
             strokeStyle = '#fff'
             lineCap = 'round'
             lineWidth = 2;
-            for (let j = 0; j < (draggedBall ? 2 : 1); j++) {
+            for (let j = 0; j < (draggedBall && !draggedBall.connections.length ? 2 : 1); j++) {
                 rotate(angle)
                 beginPath()
                 let orbitRadius = 20
