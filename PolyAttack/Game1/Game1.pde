@@ -187,13 +187,13 @@ void draw() {
   // Background grid
   strokeWeight(0);
   stroke(0);
-  int gridSize = 120;
-  for (float i = gridSize-window.left%gridSize; i<window.right-window.left; i+=gridSize) { // Vertical lines
-    line(i, 0, i, window.down-window.up);
-  }
-  for (float i = gridSize-window.up%gridSize; i<window.down-window.up; i+=gridSize) { // Horizontal lines
-    line(0, i, window.right-window.left, i);
-  }
+  //int gridSize = 120;
+  //for (float i = gridSize-window.left%gridSize; i<window.right-window.left; i+=gridSize) { // Vertical lines
+  //  line(i, 0, i, window.down-window.up);
+  //}
+  //for (float i = gridSize-window.up%gridSize; i<window.down-window.up; i+=gridSize) { // Horizontal lines
+  //  line(0, i, window.right-window.left, i);
+  //}
   player.move();
   if (random(255)<0.5*(sqrt(wave+8)-2) && millis()-waveTimer < 30000) { // Spawn enemy randomly
     float randx = random(1920);
@@ -230,6 +230,18 @@ void draw() {
             break;
           }
         }
+      }
+    }
+  }
+  // Check enemy collisions with player
+  for (int j = enemies.size()-1; j>=0; j--) {
+    if ((player.x-enemies.get(j).x)*(player.x-enemies.get(j).x)+(player.y-enemies.get(j).y)*(player.y-enemies.get(j).y)<enemies.get(j).size*enemies.get(j).size) {
+      if (enemies.get(j).deathTimer == 0) {
+        enemies.get(j).damage(100);
+        window.targetLeft += 50;
+        window.targetRight -= 50;
+        window.targetUp += 50;
+        window.targetDown -= 50;
       }
     }
   }
@@ -306,6 +318,5 @@ void keyReleased() {
     keys[3] = 0;
   }
 } // End of function
-
 
 
