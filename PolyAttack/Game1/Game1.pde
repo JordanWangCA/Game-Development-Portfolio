@@ -763,6 +763,8 @@ boolean bossSpawned = false;
 boolean upgrading = false;
 String state = "Menu";
 PImage title;
+PImage start;
+float startButtonSize = 1;
 String[] upgradeDescriptions = {
   "Reload", "-10% Reload Speed", "Damage", "+1 Damage", "Laser Speed", "+2 Laser Speed",
   "Knockback", "+1 Knockback", "Frozen Lasers", "Slows down enemies. \n-20% movement speed to enemies", "Stun Lasers", "+0.2 seconds of stun time",
@@ -805,6 +807,7 @@ void setup() {
   font = createFont("Perpetua Bold", 10);
   font2 = createFont("Leelawadee Bold", 10);
   title = loadImage("polyattacktitle.png");
+  start = loadImage("startbutton.png");
   size(150, 150);
   frameRate(60);
   //player.reloadSpeed = 30;
@@ -844,14 +847,19 @@ void draw() {
     window.up = 50;
     window.down = 950;
     window.move();
-    fill(255, 174, 0);
-    stroke(0);
-    strokeWeight(15);
-    rect(width/2-200, height-300, 400, 200);
-    fill(255);
-    textFont(font2);
-    textSize(80);
-    text("START", width/2, height-175);
+    textSize(20);
+    fill(0);
+    textAlign(LEFT);
+    text("©2025 Jordan Productions", 10, height-10);
+    if (mouseX>width/2-200&&mouseX<width/2+200&&mouseY>height-300&&mouseY<height-100){
+      startButtonSize += (1.3 - startButtonSize)*0.15;
+    } else{
+      startButtonSize += (1 - startButtonSize)*0.15;
+    }
+    translate(width/2,height-200);
+    scale(startButtonSize);
+    image(start, -250, -220, 500, 440);
+    resetMatrix();
     translate(800, 200);
     rotate(sin(time/1000.0)/6);
     image(title, -400*(sq(sin(time/1000.0))/2+1), -400*(sq(sin(time/1000.0))/2+1), 800*(sq(sin(time/1000.0))/2+1), 800*(sq(sin(time/1000.0))/2+1));
@@ -861,9 +869,13 @@ void draw() {
     textFont(font2);
     textSize(100);
     fill(0);
-    text("Instructions", 300, 100);
+    textAlign(LEFT);
+    text("Instructions", 20, 100);
+    textSize(30);
+    text("Press ASWD to move\n\nMove your mouse to aim\n\nSPACE or CLICK to shoot (Be careful not to click off the window!)\n\nYou get an upgrade after each wave\n\nIf an enemy hits you, the border shrinks\n\nThe border shrinks by itself over time\n\nGood luck!", 20, 160);
     fill(255);
     textSize(20);
+    textAlign(CENTER);
     text("(Press ENTER when you're ready!)", width/2, height-70);
   }
 } // End of function
@@ -887,6 +899,7 @@ void keyPressed() {
     player.escape();
   }
   if (state == "Instructions"&&keyCode == ENTER) {
+    waveTimer = time;
     state = "Game";
   }
 } // End of function
