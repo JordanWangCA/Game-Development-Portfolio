@@ -155,9 +155,9 @@ class Enemy {
   void render() {
     noStroke();
     strokeCap(ROUND);
-    fill(0,0,0,255-255*deathTimer);
+    fill(0, 0, 0, 255-255*deathTimer);
     rect(x-window.left-size, y-window.up-size, size*2, size*2);
-    if (deathTimer == 0){
+    if (deathTimer == 0) {
       strokeWeight(10);
       stroke(100);
       line(x-window.left-size+5, y-window.up-size-12, x-window.left+size-5, y-window.up-size-12);
@@ -177,9 +177,9 @@ ArrayList<Enemy> enemies = new ArrayList<Enemy>();
 // Runs once
 void setup() {
   windowTitle("Survive");
-  strokeCap(SQUARE);
 }
-
+int waveTimer = 0;
+int wave = 1;
 // Runs continuously every frame
 void draw() {
   window.move();
@@ -187,17 +187,18 @@ void draw() {
   // Background grid
   strokeWeight(0);
   stroke(0);
-  for (float i = 40-window.left%40; i<window.right-window.left; i+=40) {
+  int gridSize = 120;
+  for (float i = gridSize-window.left%gridSize; i<window.right-window.left; i+=gridSize) { // Vertical lines
     line(i, 0, i, window.down-window.up);
   }
-  for (float i = 40-window.up%40; i<window.down-window.up; i+=40) {
+  for (float i = gridSize-window.up%gridSize; i<window.down-window.up; i+=gridSize) { // Horizontal lines
     line(0, i, window.right-window.left, i);
   }
   player.move();
-  if (random(255)<1) { // Spawn enemy randomly
+  if (random(255)<0.5*(sqrt(wave+8)-2) && millis()-waveTimer < 30000) { // Spawn enemy randomly
     float randx = random(1920);
     float randy = random(1000);
-    if ((randx-player.x)*(randx-player.x)+(randy-player.y)*(randy-player.y) > 10000){ // prevent enemies from spawning on player
+    if ((randx-player.x)*(randx-player.x)+(randy-player.y)*(randy-player.y) > 10000) { // prevent enemies from spawning on player
       enemies.add(new Enemy(random(1920), random(1000)));
     }
   }
@@ -245,6 +246,31 @@ void draw() {
   }
   window.shrink();
   player.render();
+  resetMatrix();
+  strokeWeight(30);
+  stroke(150);
+  line((window.right-window.left)/2-200, 50, (window.right-window.left)/2+200, 50);
+  strokeWeight(23);
+  stroke(6, 181, 0);
+  if (millis()-waveTimer<30000) {
+    line((window.right-window.left)/2-200, 50, (window.right-window.left)/2-200+(millis()-waveTimer)/75, 50);
+  } else if (millis()-waveTimer<60000){
+    if (enemies.size() < 4){
+      wave += 1;
+      waveTimer = millis();
+    } else {
+      line((window.right-window.left)/2-200, 50, (window.right-window.left)/2+200, 50);
+      strokeWeight(23);
+      stroke(181, 0, 0);
+      line((window.right-window.left)/2-200, 50, (window.right-window.left)/2-200+(millis()-waveTimer-30000)/75, 50);
+    }
+  } else{
+    waveTimer = millis();
+    wave += 1;
+  }
+  textSize(20);
+  fill(0);
+  text("Wave "+wave,(window.right-window.left)/2-25,57);
 } // End of function
 
 // Detects when key down
