@@ -112,6 +112,7 @@ class Player {
   float laserFreeze = 1;
   float laserStun = 0;
   float bodyDamage = 10;
+  float bodyPoison = 0;
   float laserScatter = 0.2;
   float laserPoison = 0;
   float expandRate = 50;
@@ -121,6 +122,8 @@ class Player {
   int laserPenentration = 1;
   int lightningDamage = 0;
   int lightningBounces = 0;
+  float aruaDamage = 0;
+  float aruaRange = 0;
   Player(float _x, float _y) {
     x = _x;
     y = _y;
@@ -148,10 +151,16 @@ class Player {
   }
   void render() {
     // Render Player
+    translate(x-window.left, y-window.up);
+    fill(255, 25, 0, 50);
+    stroke(255, 25, 0);
+    strokeWeight(5);
+    if (aruaRange>0) {
+      circle(0, 0, aruaRange);
+    }
     stroke(0);
     strokeWeight(2);
     fill(209, 144, 4);
-    translate(x-window.left, y-window.up);
     rotate(-atan2(mouseX-x+window.left, mouseY-y+window.up)+PI);
     scale(size);
     quad(0, -16, -10, 14, 0, 4, 10, 14);
@@ -261,6 +270,9 @@ class Enemy {
     }
     if (deathTimer == 0) {
       damage(poison/60, 2);
+      if (sq((player.x-x))+sq((player.y-y))<sq(size+player.aruaRange/2)){
+        damage(player.aruaDamage/60,3);
+      }
     }
     speed = speed*speedCoefficient;
     float dir = atan2(x-player.x, y-player.y);
@@ -309,6 +321,7 @@ class Enemy {
     speed = speed/speedCoefficient;
   }
   void render() {
+    resetMatrix();
     stroke(0, 0, 0, 255-255*deathTimer);
     strokeWeight(size/10);
     strokeCap(ROUND);
@@ -404,7 +417,7 @@ class Enemy {
       speedCoefficient = player.laserFreeze;
       stunBegin = millis();
       stunTime = player.laserStun;
-      poison = player.laserPoison;
+      poison = max(poison, player.laserPoison);
     }
     if (type == 7&&damageType==1) {
       for (float a = PI/4; a < TWO_PI; a += PI/4) {
@@ -469,24 +482,24 @@ void processLasers() {
             float currentY = enemies.get(j).y;
             float closest = 1000000000;
             Enemy closestEnemy = null;
-            for (int k = 0; k<player.lightningBounces; k++){
+            for (int k = 0; k<player.lightningBounces; k++) {
               closest = 1000000000;
               closestEnemy = null;
-              for (int l = 0; l<enemies.size(); l++){
-                if (!visited.hasValue(enemies.get(l).id)&&pow(enemies.get(l).x-currentX,2)+pow(enemies.get(l).y-currentY,2)<closest&&enemies.get(l).deathTimer == 0){
-                  closest = pow(enemies.get(l).x-currentX,2)+pow(enemies.get(l).y-currentY,2);
+              for (int l = 0; l<enemies.size(); l++) {
+                if (!visited.hasValue(enemies.get(l).id)&&pow(enemies.get(l).x-currentX, 2)+pow(enemies.get(l).y-currentY, 2)<closest&&enemies.get(l).deathTimer == 0) {
+                  closest = pow(enemies.get(l).x-currentX, 2)+pow(enemies.get(l).y-currentY, 2);
                   closestEnemy = enemies.get(l);
                 }
               }
-              if (closest<40000&&closestEnemy!=null){
-                closestEnemy.damage(player.lightningDamage,3);
+              if (closestEnemy!=null&&closest<40000+closestEnemy.size*2) {
+                closestEnemy.damage(player.lightningDamage, 3);
                 stroke(255);
                 strokeWeight(10);
-                line(currentX-window.left,currentY-window.up, closestEnemy.x-window.left,closestEnemy.y-window.up);
+                line(currentX-window.left, currentY-window.up, closestEnemy.x-window.left, closestEnemy.y-window.up);
                 visited.append(closestEnemy.id);
                 currentX = closestEnemy.x;
                 currentY = closestEnemy.y;
-              } else{
+              } else {
                 break;
               }
             }
@@ -579,6 +592,7 @@ void detectEnemyCollision() {
     if ((player.x-enemies.get(j).x)*(player.x-enemies.get(j).x)+(player.y-enemies.get(j).y)*(player.y-enemies.get(j).y)<enemies.get(j).size*enemies.get(j).size) {
       if (enemies.get(j).deathTimer == 0) {
         enemies.get(j).damage(player.bodyDamage, 0);
+        enemies.get(j).poison = max(player.bodyPoison, enemies.get(j).poison);
         enemies.get(j).knockback(atan2(enemies.get(j).x-player.x, enemies.get(j).y-player.y), player.selfKnockback);
         window.targetLeft += 50;
         window.targetRight -= 50;
@@ -682,7 +696,7 @@ void upgrade() {
     text(upgradeDescriptions[wave*6-11], width/2-750, height/2+150);
     text(upgradeDescriptions[wave*6-9], width/2-150, height/2+150);
     text(upgradeDescriptions[wave*6-7], width/2+450, height/2+150);
-  } else{
+  } else {
     fill(0);
     textSize(50);
     textAlign(CENTER);
@@ -694,11 +708,12 @@ void upgrade() {
 // Global variabless
 ArrayList<Enemy> enemies = new ArrayList<Enemy>();
 int waveTimer = -29000;
-int wave = 30;
+int wave = 17;
 boolean gameOver=false;
 int time;
 PFont font;
 PFont font2;
+PFont font3;
 float spawnNextEnemy=1000;
 Window window = new Window(700, 1200, 200, 700);
 int[] keys = {0, 0, 0, 0};
@@ -707,16 +722,38 @@ float[] spawnChance = {0, 0.8, 0.92, 0.95, 0.98, 0.99, 0.995};
 boolean bossSpawned = false;
 boolean upgrading = false;
 String[] upgradeDescriptions = {
-  "Reload", "-10% Reload Speed", "Damage", "+1 Damage", "Laser Speed", "+1 Laser Speed",
+  "Reload", "-10% Reload Speed", "Damage", "+1 Damage", "Laser Speed", "+2 Laser Speed",
   "Knockback", "+1 Knockback", "Frozen Lasers", "Slows down enemies. \n-20% movement speed to enemies", "Stun Lasers", "+0.2 seconds of stun time",
-  "Reload", "-20% Reload Speed", "Damage", "+2 Damage", "Laser Speed", "+1 Laser Speed",
+  "Reload", "-20% Reload Speed", "Damage", "+2 Damage", "Laser Speed", "+2 Laser Speed",
+  // Wave 5
   "Movement\nSpeed", "+20% movement speed", "Body damage", "+10 Body damage", "Body\nKnockback", "+2500 knockback when \nenemies hit you",
   "Poison", "+3 poison per second", "Accurate lasers", "-50% laser scatter", "Charged lasers", "+1 laser charge.\nCharged lasers do more damage.\nLet the laser reload more to charge.",
-  "Reload", "-20% Reload Speed", "Damage", "+2 Damage", "Laser Speed", "+1 Laser Speed",
+  "Reload", "-20% Reload Speed", "Damage", "+3 Damage", "Laser Speed", "+2 Laser Speed",
   "Knockback", "+1.5 Knockback", "Frozen Lasers", "Slows down enemies. \n-20% movement speed to enemies", "Stun Lasers", "+0.3 seconds of stun time",
   "Critical hit", "+4% chance to do 10x damage", "Triple Lasers", "+20% chance to shoot 3 lasers \nat once", "DMCA", "+1% chance to arrest an\nenemy for plagiarism",
+  // Wave 10
   "Penentration", "+1 laser penentration\nPenentration allows the laser\nto go through enemies", "Expand", "+40 wall expand\nLasers will expand the wall more", "Lightning", "+5 Lightning damage\n+2 Lightning bounce",
-  "Reload", "-20% Reload Speed", "Damage", "+3 Damage", "Laser Speed", "+1 Laser Speed",
+  "Reload", "-20% Reload Speed", "Damage", "+4 Damage", "Laser Speed", "+2 Laser Speed",
+  "Exploding\nlasers", "+10 explosion\nEnemies will explode upon death", "Body poison", "+7 body poison\nEnemies will get poisoned \nwhen they hit you", "Damage aura", "+5 Arua damage\n+300 Arua radius\nEnemies near you will take \ndamage",
+  "Poison", "+4 poison per second", "Accurate lasers", "-75% laser scatter", "Charged lasers", "+1 laser charge.\nCharged lasers do more damage.\nLet the laser reload more to charge.",
+  "Knockback", "+2 Knockback", "Frozen Lasers", "Slows down enemies. \n-25% movement speed to enemies", "Stun Lasers", "+0.5 seconds of stun time",
+   // Wave 15
+  "Critical hit", "+4% chance to do 10x damage", "Triple Lasers", "+20% chance to shoot 3 lasers \nat once", "DMCA", "+1% chance to arrest an\nenemy for plagiarism",
+  "Movement\nSpeed", "+20% movement speed", "Body damage", "+20 Body damage", "Body\nKnockback", "+5000 knockback when \nenemies hit you",
+  "Reload", "-25% Reload Speed", "Damage", "+6 Damage", "Laser Speed", "+3 Laser Speed",
+  "Armor", "-40% screen shrink", "Lighting", "+2 Lightning damage\n+7 Lightning bounce", "Escape", "Press ENTER to teleport\nto somewhere random\non the map\nRecharges every wave",
+  "Exploding\nlasers", "+12 explosion\nEnemies will explode upon death", "Body poison", "+8 body poison\nEnemies will get poisoned \nwhen they hit you", "Damage aura", "+7 Arua damage\n+200 Arua radius\nEnemies near you will take \ndamage",
+   // Wave 20
+   "Knockback", "+3 Knockback", "Frozen Lasers", "Slows down enemies. \n-25% movement speed to enemies", "Stun Lasers", "+0.75 seconds of stun time",
+  "Lucky", "+2% chance to do 10x damage\n+10% chance to shoot 3 lasers \nat once\n+1% chance to arrest an\nenemy for plagiarism", "Attack", "-15% Reload Speed\n+3 Damage\n+1 Laser Speed", "Stop", "+0.5 Knockback\n-10% movement speed to enemies\n+0.1 seconds of stun time",
+  "Reload", "-25% Reload Speed", "Damage", "+6 Damage", "Laser Speed", "+3 Laser Speed",
+  "Movement\nSpeed", "+20% movement speed", "Body damage", "+20 Body damage", "Body\nKnockback", "+5000 knockback when \nenemies hit you",
+  "Critical hit", "+4% chance to do 10x damage", "Triple Lasers", "+20% chance to shoot 3 lasers \nat once", "DMCA", "+1% chance to arrest an\nenemy for plagiarism",
+  // Wave 25
+  "Trade", "+25% Reload Speed\n+10 Damage", "Trade", "+50% Reload Speed\n+15 Damage", "Trade", "+500% Reload Speed\n+100 Damage",
+  "Poison", "+3 poison per second", "Accurate lasers", "-50% laser scatter", "Lightning", "+6 Lightning Damage\n+3 Lightning bounce",
+  "Reload", "-25% Reload Speed", "Damage", "+6 Damage", "Laser Speed", "+3 Laser Speed",
+  "Sniper", "+1 Penentration\n+7 Laser Speed\n-75% Laser Scatter\n+35% Reload Speed", "Minigun", "-50% Reload Speed\n-2 Laser Speed\n+100% Laser Scatter\n-3 Damage", "Rammer", "+30 Body Damage\n+10 Body Poison\n-50% screen shrink\n-40% Damage",
 };
 
 // Runs once
@@ -728,8 +765,8 @@ void setup() {
   font2 = createFont("Leelawadee Bold", 10);
   frameRate(60);
   player.reloadSpeed = 30;
-  player.lightningDamage=5;
-  player.lightningBounces = 2;
+  //player.lightningDamage=5;
+  //player.lightningBounces = 100;
 }
 
 // Runs continuously every frame
@@ -740,7 +777,6 @@ void draw() {
   checkGameOver();
   //window.drawGrid(40);
   processLasers();
-  processEnemies();
   if (!gameOver) {
     player.move();
     spawnEnemies();
@@ -750,6 +786,7 @@ void draw() {
     window.shrink();
     player.render();
   }
+  processEnemies();
   drawWaveBar();
   if (upgrading) {
     upgrade();
@@ -805,57 +842,83 @@ void mousePressed() {
         player.laserKnockback = 1000;
       } else if (wave == 4||wave==7||wave==11) {
         player.reloadSpeed *= 0.8;
-      } else if (wave == 5) {
+      } else if (wave == 5||wave == 15) {
         player.movementSpeed *= 1.2;
       } else if (wave == 6) {
         player.laserPoison += 3;
       } else if (wave == 8) {
         player.laserKnockback = 1500;
-      } else if (wave == 9) {
-        player.criticalHitChance += 0.04;
+      } else if (wave == 9||wave == 15) {
+        player.criticalHitChance += 0.03;
       } else if (wave == 10) {
         player.laserPenentration += 1;
+      } else if (wave == 13) {
+        player.laserPoison += 4;
+      } else if (wave == 14) {
+        player.laserKnockback += 2000;
+      } else if (wave == 16) {
+        player.reloadSpeed *= 0.75;
       }
     } else if (mouseX<width/2+200) {
       if (wave == 2) {
         player.laserDamage+=1;
       } else if (wave == 3) {
         player.laserFreeze *= 0.8;
+      } else if (wave == 4) {
+        player.laserDamage += 2;
       } else if (wave == 5) {
         player.bodyDamage += 10;
       } else if (wave == 6) {
         player.laserScatter *= 0.5;
-      } else if (wave == 7||wave == 4) {
-        player.laserDamage += 2;
+      } else if (wave == 7) {
+        player.laserDamage += 3;
       } else if (wave == 8) {
         player.laserFreeze *= 0.8;
-      } else if (wave == 9) {
+      } else if (wave == 9 || wave == 15) {
         player.tripleLaserChance += 0.2;
       } else if (wave == 10) {
         player.expandRate += 40;
       } else if (wave == 11) {
-        player.laserDamage += 3;
+        player.laserDamage += 4;
+      } else if (wave == 12) {
+        player.bodyPoison += 7;
+      } else if (wave == 13) {
+        player.laserScatter *= 0.25;
+      } else if (wave == 14) {
+        player.laserFreeze *= 0.75;
+      } else if (wave == 15) {
+        player.bodyDamage += 20;
+      } else if (wave == 16) {
+        player.laserDamage += 6;
       }
     } else {
       if (wave == 2||wave == 4||wave == 7||wave == 11) {
-        player.laserSpeed+=1;
+        player.laserSpeed+=2;
       } else if (wave == 3) {
         player.laserStun += 200;
       } else if (wave == 5) {
         player.selfKnockback += 2500;
-      } else if (wave == 6) {
+      } else if (wave == 6||wave == 13) {
         player.maxLoadedLasers += 1;
       } else if (wave == 8) {
         player.laserStun += 300;
-      } else if (wave == 9) {
+      } else if (wave == 9 || wave == 15) {
         player.DMCAChance += 0.01;
       } else if (wave == 10) {
         player.lightningDamage += 5;
         player.lightningBounces += 2;
+      } else if (wave == 12) {
+        player.aruaDamage += 5;
+        player.aruaRange += 300;
+      } else if (wave == 14) {
+        player.laserStun += 500;
+      } else if (wave == 15) {
+        player.selfKnockback += 5000;
+      } else if (wave == 16) {
+        player.laserSpeed += 3;
       }
     }
   }
 }
-
 
 
