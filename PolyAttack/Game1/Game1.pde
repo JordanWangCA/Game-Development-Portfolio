@@ -743,10 +743,12 @@ void upgrade() {
     text("This is the\nworst upgrade", width/2+600, height/2-150);
   }
 }
+void renderStartButton() {
+}
 // Global variabless
 ArrayList<Enemy> enemies = new ArrayList<Enemy>();
 int waveTimer = -29000*0;
-int wave = 50;
+int wave = 1;
 boolean gameOver=false;
 int time;
 PFont font;
@@ -759,6 +761,8 @@ int[] reloadColors = {#9e9e9e, #c40000, #2676ff, #14ad00, #dbd144};
 float[] spawnChance = {0, 0.8, 0.92, 0.95, 0.98, 0.99, 0.995};
 boolean bossSpawned = false;
 boolean upgrading = false;
+String state = "Menu";
+PImage title;
 String[] upgradeDescriptions = {
   "Reload", "-10% Reload Speed", "Damage", "+1 Damage", "Laser Speed", "+2 Laser Speed",
   "Knockback", "+1 Knockback", "Frozen Lasers", "Slows down enemies. \n-20% movement speed to enemies", "Stun Lasers", "+0.2 seconds of stun time",
@@ -796,41 +800,72 @@ String[] upgradeDescriptions = {
 
 // Runs once
 void setup() {
-  size(500, 500);
   textAlign(CENTER);
-  windowTitle("Survive");
+  windowTitle("PolyAttack");
   font = createFont("Perpetua Bold", 10);
   font2 = createFont("Leelawadee Bold", 10);
+  title = loadImage("polyattacktitle.png");
+  size(150, 150);
   frameRate(60);
   //player.reloadSpeed = 30;
 }
 
 // Runs continuously every frame
 void draw() {
-  background(200);
   time = millis();
-  window.move();
-  checkGameOver();
-  //window.drawGrid(40);
-  processLasers();
-  if (!gameOver) {
-    player.move();
-    spawnEnemies();
-    reloadLasers();
-    shootLasers();
-    detectEnemyCollision();
-    window.shrink();
-    player.render();
+  if (state == "Game") {
+    background(200);
+    window.move();
+    checkGameOver();
+    //window.drawGrid(40);
+    processLasers();
+    if (!gameOver) {
+      player.move();
+      spawnEnemies();
+      reloadLasers();
+      shootLasers();
+      detectEnemyCollision();
+      window.shrink();
+      player.render();
+    }
+    processEnemies();
+    drawWaveBar();
+    if (upgrading) {
+      upgrade();
+    }
+    //window.targetLeft = -10;
+    //window.targetRight = 1910;
+    //window.targetUp = 0;
+    //window.targetDown = 1000;
+  } else if (state == "Menu") {
+    background(200);
+    window.left = 50;
+    window.right = 1870;
+    window.up = 50;
+    window.down = 950;
+    window.move();
+    fill(255, 174, 0);
+    stroke(0);
+    strokeWeight(15);
+    rect(width/2-200, height-300, 400, 200);
+    fill(255);
+    textFont(font2);
+    textSize(80);
+    text("START", width/2, height-175);
+    translate(800, 200);
+    rotate(sin(time/1000.0)/6);
+    image(title, -400*(sq(sin(time/1000.0))/2+1), -400*(sq(sin(time/1000.0))/2+1), 800*(sq(sin(time/1000.0))/2+1), 800*(sq(sin(time/1000.0))/2+1));
+    resetMatrix();
+  } else if (state == "Instructions") {
+    background(200);
+    textFont(font2);
+    textSize(100);
+    fill(0);
+    text("Instructions", 300, 100);
+    fill(255);
+    textSize(20);
+    text("(Press ENTER when you're ready!)", width/2, height-70);
   }
-  processEnemies();
-  drawWaveBar();
-  if (upgrading) {
-    upgrade();
-  }
-  //window.targetLeft = -10;
-  //window.targetRight = 1910;
-  //window.targetUp = 0;
-  //window.targetDown = 1000;
 } // End of function
 
 // Detects when key down
@@ -848,8 +883,11 @@ void keyPressed() {
   if (key == 'd') {
     keys[3] = 1;
   }
-  if (keyCode == ENTER) {
+  if (keyCode == ENTER && player.canEscape && player.escapeReady) {
     player.escape();
+  }
+  if (state == "Instructions"&&keyCode == ENTER) {
+    state = "Game";
   }
 } // End of function
 
@@ -871,7 +909,7 @@ void keyReleased() {
 } // End of function
 
 void mousePressed() {
-  if (upgrading&&mouseY>height/2-250&&mouseY<height/2+350&&(mouseX>width/2-200&&mouseX<width/2+200||mouseX>width/2-800&&mouseX<width/2-400||mouseX>width/2+400&&mouseX<width/2+800)) {
+  if (upgrading&&mouseY>height/2-250&&mouseY<height/2+350&&(mouseX>width/2-200&&mouseX<width/2+200||mouseX>width/2-800&&mouseX<width/2-400||mouseX>width/2+400&&mouseX<width/2+800)&&state == "Game") {
     upgrading = false;
     if (mouseX<width/2-400) {
       if (wave == 2) {
@@ -1047,9 +1085,12 @@ void mousePressed() {
         player.bodyPoison += 10;
         player.laserDamage -= 3;
       }
+    } // width/2-200, height-300, 400, 200
+  } else if (state == "Menu") {
+    if (mouseX>width/2-200&&mouseX<width/2+200&&mouseY>height-300&&mouseY<height-100) {
+      state = "Instructions";
     }
   }
 }
-
 
 
