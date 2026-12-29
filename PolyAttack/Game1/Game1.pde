@@ -56,6 +56,9 @@ class Laser {
     damage = _damage;
   }
   boolean move() { // Moves laser
+    if (upgrading) {
+      return false;
+    }
     x += dx*speed;
     y += dy*speed;
     if (x<window.left || x > window.right || y > window.down || y < window.up) { // Laser hit wall
@@ -90,7 +93,7 @@ class Player {
   float x, y;
   float size = 1;
   int lastShot = -1000;
-  int reloadSpeed = 100;
+  int reloadSpeed = 30;
   int lastReload = 0;
   int loadedLasers = 0;
   int maxLoadedLasers = 3;
@@ -102,6 +105,9 @@ class Player {
     y = _y;
   }
   void move() {
+    if (upgrading) {
+      return;
+    }
     // Process player movements
     player.x += (keys[0]+keys[3])*(1-abs(keys[1]+keys[2])*0.29289321881)*movementSpeed;
     player.y += (keys[1]+keys[2])*(1-abs(keys[0]+keys[3])*0.29289321881)*movementSpeed;
@@ -189,7 +195,7 @@ class Enemy {
     }
     if (type == 7) {
       size = 80;
-      maxHealth = 150;
+      maxHealth = 200;
       speed = 0;
     }
     if (type == -1) {
@@ -201,6 +207,11 @@ class Enemy {
       size = 20;
       maxHealth = 30;
       speed = 3;
+    }
+    if (type == -3) {
+      size = 20;
+      maxHealth = 10;
+      speed = 2.5;
     }
     if (type == -10) {
       size = 100;
@@ -224,19 +235,22 @@ class Enemy {
     angle = _angle;
   }
   void move() {
+    if (upgrading) {
+      return;
+    }
     float dir = atan2(x-player.x, y-player.y);
     x += (targetx-x)*0.1;
     y += (targety-y)*0.1;
-    if (type == 7){
-      angle+=0.02;
-      if (millis()-lastAttack>1000){
+    if (type == 7) {
+      angle+=0.01;
+      if (millis()-lastAttack>max(25*health, 500)) {
         lastAttack = millis();
         for (float a = PI/4; a < TWO_PI; a += PI/4) {
-          enemies.add(new Enemy(x+sin(a) * 20, y+cos(a) * 20, -1, a+angle));
+          enemies.add(new Enemy(x-sin(a+angle) * size, y-cos(a+angle) * size, -3, a+angle));
         }
       }
     }
-    if (type == -1) {
+    if (type == -1 || type == -3) {
       targetx += cos(angle+PI/2)*speed;
       targety -= sin(angle+PI/2)*speed;
       if (x<0||x>1920||y<0||y>1000) {
@@ -336,6 +350,14 @@ class Enemy {
       fill(200, 200, 200, 255-255*deathTimer);
       rect(-size, -size, size*2, size*2);
     }
+    if (type == -3) {
+      fill(148, 3, 252, 255-255*deathTimer);
+      beginShape();
+      for (float a = 0; a < TWO_PI; a += TWO_PI / 3) {
+        vertex(-sin(a+angle) * size, -cos(a+angle) * size);
+      }
+      endShape(CLOSE);
+    }
     size = size/0.9;
     if (deathTimer == 0) {
       scale(1);
@@ -349,6 +371,11 @@ class Enemy {
     resetMatrix();
   }
   void damage(float amount) {
+    if (type == 7) {
+      for (float a = PI/4; a < TWO_PI; a += PI/4) {
+        enemies.add(new Enemy(x-sin(a+angle) * size, y-cos(a+angle) * size, -3, a+angle));
+      }
+    }
     if (type == 6) {
       float dir = atan2(x-player.x, y-player.y);
       targetx += cos(dir)*random(-100, 100);
@@ -382,6 +409,7 @@ class Enemy {
   }
 } // End of class
 
+
 void processLasers() {
   for (int i = lasers.size()-1; i>=0; i--) { // Process each laser
     if (lasers.get(i).move()) {
@@ -402,7 +430,7 @@ void processLasers() {
 }
 
 void processEnemies () {
-  for (int i = 0; i<enemies.size(); i++) { // Process each enemy
+  for (int i = enemies.size()-1; i>=0; i--) { // Process each enemy
     if (!gameOver) {
       enemies.get(i).move();
     }
@@ -418,6 +446,9 @@ void processEnemies () {
 }
 
 void spawnEnemies() {
+  if (upgrading) {
+    return;
+  }
   if (wave == 10) {
     if (!bossSpawned) {
       bossSpawned = true;
@@ -452,6 +483,9 @@ void reloadLasers() {
 }
 
 void shootLasers() {
+  if (upgrading) {
+    return;
+  }
   if ((mousePressed && mouseButton == LEFT||keyPressed && key == ' ') && time - player.lastShot > 50 && player.loadedLasers > 0) { // Shoot laser
     if (player.loadedLasers == player.maxLoadedLasers) {
       player.lastReload = time;
@@ -491,6 +525,7 @@ void drawWaveBar() {
     line(width/2-200, 50, width/2-200+(time-waveTimer)/75, 50);
   } else if (time-waveTimer<60000) {
     if (enemies.size() < 4) {
+      upgrading = true;
       wave += 1;
       waveTimer = time;
       window.shrinkRate = log(wave)/10;
@@ -505,6 +540,7 @@ void drawWaveBar() {
     wave += 1;
     window.shrinkRate = log(wave)/10;
   }
+  textFont(font);
   textSize(20);
   fill(0);
   text("Wave "+wave, width/2, 57);
@@ -528,19 +564,50 @@ void checkGameOver() {
   }
 }
 
+
+void upgrade() {
+  resetMatrix();
+  window.targetLeft = -10;
+  window.targetRight = 1910;
+  window.targetUp = 0;
+  window.targetDown = 1000;
+  fill(25, 42, 69, 200);
+  noStroke();
+  rect(0, 0, width, height);
+  strokeWeight(20);
+  fill(200);
+  stroke(40, 181, 191);
+  rect(width/2-200,height/2-250,400,600,20);
+  stroke(40, 181, 191);
+  rect(width/2-800,height/2-250,400,600,20);
+  stroke(40, 181, 191);
+  rect(width/2+400,height/2-250,400,600,20);
+  textFont(font2);
+  textSize(100);
+  fill(255);
+  text("UPGRADES",width/2,150);
+  if (upgradeDescriptions.length/6>wave-1){
+    fill(0);
+    textSize(50);
+    text(upgradeDescriptions[wave*6-12],width/2-600,height/2-100);
+  }
+}
 // Global variabless
 ArrayList<Enemy> enemies = new ArrayList<Enemy>();
-int waveTimer = 0;
-int wave = 60;
+int waveTimer = -29000;
+int wave = 40;
 boolean gameOver=false;
 int time;
 PFont font;
+PFont font2;
 float spawnNextEnemy=1000;
 Window window = new Window(700, 1200, 200, 700);
 int[] keys = {0, 0, 0, 0};
 int[] reloadColors = {#9e9e9e, #c40000, #2676ff, #14ad00, #dbd144};
-float[] spawnChance = {0, 0.8, 0.92, 0.95, 0.98, 0.99,0.995};
+float[] spawnChance = {0, 0.8, 0.92, 0.95, 0.98, 0.99, 0.995};
 boolean bossSpawned = false;
+boolean upgrading = false;
+String[] upgradeDescriptions = {"Reload","-15% Reload Speed","Damage","+2 Damage","Laser Speed","+3 Laser Speed","Knockback", "+20 Knockback","Frozen Lasers","-20% movement speed to enemies hit","Stun Lasers", "Stuns enemies for 0.2 seconds"};
 
 // Runs once
 void setup() {
@@ -548,7 +615,7 @@ void setup() {
   textAlign(CENTER);
   windowTitle("Survive");
   font = createFont("Perpetua Bold", 10);
-  textFont(font);
+  font2 = createFont("Leelawadee Bold",10);
   frameRate(60);
 }
 
@@ -558,7 +625,7 @@ void draw() {
   time = millis();
   window.move();
   checkGameOver();
-   //window.drawGrid(40);
+  //window.drawGrid(40);
   processLasers();
   processEnemies();
   if (!gameOver) {
@@ -569,10 +636,13 @@ void draw() {
     detectEnemyCollision();
   }
   drawWaveBar();
-  window.targetLeft = -10;
-  window.targetRight = 1910;
-  window.targetUp = 0;
-  window.targetDown = 1000;
+  if (upgrading) {
+    upgrade();
+  }
+  //window.targetLeft = -10;
+  //window.targetRight = 1910;
+  //window.targetUp = 0;
+  //window.targetDown = 1000;
 } // End of function
 
 // Detects when key down
@@ -608,5 +678,13 @@ void keyReleased() {
     keys[3] = 0;
   }
 } // End of function
+
+
+void mousePressed(){
+  if (upgrading&&mouseY>height/2-250&&mouseY<height/2+350&&(mouseX>width/2-200&&mouseX<width/2+200||mouseX>width/2-800&&mouseX<width/2-400||mouseX>width/2+400&&mouseX<width/2+800)){
+    upgrading = false;
+  }
+}
+
 
 
