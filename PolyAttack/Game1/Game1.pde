@@ -4,8 +4,9 @@
 
 // Classes and variables
 class Window {
+  // Attributes
   float left, right, up, down, targetLeft, targetRight, targetUp, targetDown, shrinkRate;
-  Window(float l, float r, float u, float d) {
+  Window(float l, float r, float u, float d) {// Setup window
     left = l;
     right = r;
     up = u;
@@ -16,7 +17,7 @@ class Window {
     targetDown = d;
     shrinkRate = 0.1;
   }
-  void move() {
+  void move() { // Moves window and adjusts window size towards target
     left += (targetLeft-left)*0.15;
     right += (targetRight-right)*0.15;
     up += (targetUp-up)*0.15;
@@ -24,61 +25,66 @@ class Window {
     windowMove(int(left), int(up));
     windowResize(int(right-left), int(down-up));
   }
-  void shrink() {
+  void shrink() { // Slowly shrinks the window
     targetLeft += shrinkRate;
     targetRight -= shrinkRate;
     targetUp += shrinkRate;
     targetDown -= shrinkRate;
   }
-}
-Window window = new Window(700, 1200, 200, 700);
+}// End of class
+Window window = new Window(700, 1200, 200, 700); // Create a window
 class laser {
+  // Attributes
   float x, y, dx, dy, speed;
-  laser(float _x, float _y, float _dx, float _dy) {
+  laser(float _x, float _y, float _dx, float _dy) { // Setup laser
     x = _x;
     y = _y;
     dx = _dx;
     dy = _dy;
     speed = 5;
   }
-  // Moves laser
-  boolean move() {
+  boolean move() { // Moves laser
     x += dx*speed;
     y += dy*speed;
     if (x<window.left || x > window.right || y > window.down || y < window.up) { // Laser hit wall
+      // Expand wall
       if (x<window.left) {
-        window.targetLeft -= 50;
+        window.targetLeft = max(window.targetLeft-50, -20);
       }
       if (x > window.right) {
-        window.targetRight += 50;
+        window.targetRight = min(window.targetRight+50, 1920);
       }
       if (y > window.down) {
-        window.targetDown += 50;
+        window.targetDown = min(window.targetDown+50, 1000);
       }
       if (y < window.up) {
-        window.targetUp -= 50;
+        window.targetUp = max(window.targetUp-50, 0);
       }
       return true; // Return if laser should be deleted
     }
     return false;
   }
-  // Draws laser
-  void render() {
+  void render() { // Draws laser
     rotate(0);
-    translate(0, 0);
+    translate(0, 0); // Reset transforms
     strokeWeight(6);
     stroke(5, 150, 255);
-    line(x-window.left, y-window.up, x+dx*15-window.left, y+dy*15-window.up);
+    line(x-window.left, y-window.up, x+dx*15-window.left, y+dy*15-window.up); // Inner
     stroke(5, 176, 250);
     strokeWeight(3);
-    line(x-window.left, y-window.up, x+dx*15-window.left, y+dy*15-window.up);
+    line(x-window.left, y-window.up, x+dx*15-window.left, y+dy*15-window.up); // Outline
   }
-}
+} // End of class
 int[] keys = {0, 0, 0, 0};
 class Player {
+  // Attributes
   float x, y;
   float size = 1;
   int lastShot = -1000;
+  int reloadSpeed = 1000;
+  int lastReload = 0;
+  int loadedLasers = 2;
+  int maxLoadedLasers = 2;
   Player(float _x, float _y) {
     x = _x;
     y = _y;
@@ -110,18 +116,43 @@ class Player {
     rotate(-atan2(mouseX-x+window.left, mouseY-y+window.up)+PI);
     quad(0, -10*size, -10*size, 18*size, 0, 8*size, 10*size, 18*size);
   }
+} // End of class
+Player player = new Player(950, 450); // Create a new player
+ArrayList<laser> lasers = new ArrayList<laser>(); // Create a list of lasers
+
+// Runs once
+void setup(){
+  windowTitle("Survive");
+  strokeCap(SQUARE);
 }
-Player player = new Player(950, 450);
-ArrayList<laser> lasers = new ArrayList<laser>();
 
 // Runs continuously every frame
 void draw() {
   window.move();
   background(200); // Grey background
   player.move();
-  if ((mousePressed && mouseButton == LEFT||keyPressed && key == ' ') && millis() - player.lastShot > 1000) { // Shoot laser
+  if (millis() - player.lastReload > player.reloadSpeed){
+    player.lastReload = millis();
+    player.loadedLasers += 1;
+    if (player.loadedLasers > player.maxLoadedLasers){
+      player.loadedLasers = player.maxLoadedLasers;
+    }
+  }
+  if ((mousePressed && mouseButton == LEFT||keyPressed && key == ' ') && millis() - player.lastShot > 100 && player.loadedLasers > 0) { // Shoot laser
     player.lastShot = millis();
+    player.loadedLasers -= 1;
     lasers.add(new laser(player.x, player.y, sin(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)), cos(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up))));
+  }
+  // Background grid
+  for (float i = 40-window.left%40; i<window.right-window.left; i+=40){
+    strokeWeight(0);
+    stroke(0);
+    line(i,0,i,window.down-window.up);
+  }
+  for (float i = 40-window.up%40; i<window.down-window.up; i+=40){
+    strokeWeight(0);
+    stroke(0);
+    line(0,i,window.right-window.left,i);
   }
   for (int i = lasers.size()-1; i>=0; i--) { // Process each laser
     if (lasers.get(i).move()) {
@@ -167,6 +198,5 @@ void keyReleased() {
     keys[3] = 0;
   }
 } // End of function
-
 
 
