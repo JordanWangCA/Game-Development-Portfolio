@@ -150,7 +150,7 @@ function transferBound(from, to) {
 }
 function iterRun(iterable, method) {
     for (let i = 0; i < iterable.length; i++) {
-        iterable[i][method]()
+        if (iterable[i][method]()) i--
     }
 }
 function updateScreen() {
@@ -212,6 +212,8 @@ function gameAnimationFrame() {
     iterRun(connections, 'draw')
     mouse.drawConnections()
     iterRun(balls, 'draw')
+    iterRun(floatingTexts, 'tick')
+    iterRun(floatingTexts, 'draw')
     continueBtn.draw()
     menuBtn.tick()
     menuBtn.draw()
@@ -264,7 +266,7 @@ let balls = []
 let seenId = 0
 let ballStats = {
     'black': { size: 16, mass: 10, maxConnectionLen: 150, maxConnections: 2, minConnections: 2, detachable: false, connectionStrength: 1.5, connectionDamp: 1 },
-    'white': { size: 17, mass: 12, maxConnectionLen: 150, maxConnections: 2, minConnections: 2, detachable: false, connectionStrength: 2.5, connectionDamp: 1.5 },
+    'white': { size: 17, mass: 12, maxConnectionLen: 150, maxConnections: 3, minConnections: 2, detachable: false, connectionStrength: 2.5, connectionDamp: 1.5 },
     'green': { size: 16, mass: 8, maxConnectionLen: 150, maxConnections: 3, minConnections: 2, detachable: true, connectionStrength: 1.5, connectionDamp: 1.5 },
 }
 class Ball {
@@ -291,9 +293,11 @@ class Ball {
         this.structureMove = {}
         this.autoMove = {}
         this.suckPath = null;
+        this.surfaceStick = null
+        this.lastSleepText = randint(0, 1000)
     }
     addBoundingBox() { // Ball.addBoundingBox
-        const { x, y, size, bound, lastBound, connections, structureMove } = this
+        const { x, y, size, bound, lastBound, connections } = this
         transferBound(this.boundsAt(x, y), bound)
         let { left, right, up, down } = bound
         let { left: left1, right: right1, up: up1, down: down1 } = lastBound
@@ -317,10 +321,12 @@ class Ball {
     }
     boundsAt(x, y) { // Ball.boundsAt
         let { tempBound: bound, size } = this
-        bound.left = floor((x - size) / boundingBoxSize)
-        bound.right = floor((x + size) / boundingBoxSize) + 1
-        bound.up = floor((y + size) / boundingBoxSize) + 1
-        bound.down = floor((y - size) / boundingBoxSize)
+        let awakeRadius = 0
+        if (!this.awake) awakeRadius = 100
+        bound.left = floor((x - size - awakeRadius) / boundingBoxSize)
+        bound.right = floor((x + size + awakeRadius) / boundingBoxSize) + 1
+        bound.up = floor((y + size + awakeRadius) / boundingBoxSize) + 1
+        bound.down = floor((y - size - awakeRadius) / boundingBoxSize)
         return bound
     }
     removeBoundingBox() { // Ball.removeBoundingBox
@@ -429,7 +435,6 @@ class Ball {
         let force = this.force
         force.x = 0
         force.y = 0
-        let onSurface = false
 
         if (dragged) {
             let followK = 40 * mass
@@ -443,6 +448,7 @@ class Ball {
             force.y += gravity.y * mass
         }
         if (structureMove.active) return
+        let awakeRadius = 100
         let { left, right, up, down } = bound
         seenId++
         for (let i = left; i < right; i++) {
@@ -460,8 +466,8 @@ class Ball {
                         let { x: x2, y: y2 } = b
                         let { x: sx, y: sy, t: t } = pointProjSegment(x, y, x1, y1, x2, y2)
 
-
-                        if (sq(size) - norm(x, y, sx, sy) <= 0) continue
+                        let d = dist(x, y, sx, sy)
+                        if (size - d <= 0) continue
                         //conservation of momentum
                         a.vx = (t * mass * vx + a.mass * a.vx - t * mass * (a.vx + b.vx) / 2) / a.mass
                         a.vy = (t * mass * vy + a.mass * a.vy - t * mass * (a.vy + b.vy) / 2) / a.mass
@@ -521,9 +527,13 @@ class Ball {
                         force.x -= sign(tv) * frictionForce * tx
                         force.y -= sign(tv) * frictionForce * ty
 
-                        onSurface = true
+                        if (connections.length) this.surfaceStick = other
 
                         continue
+                    }
+
+                    if (other instanceof Ball && other.connections.length && other.awake && norm(x, y, other.x, other.y) < sq(awakeRadius)) {
+                        this.awake = true
                     }
 
                     if (other instanceof Ball && !other.structureMove.active && !other.connections.length == !connections.length) { // ball collisions
@@ -573,17 +583,40 @@ class Ball {
         }
 
         // pipe sucking
-        let dx = pipe.x - x
-        let dy = pipe.y - y
-        let d = dist(dx, dy)
-        if (d < pipe.range && pipe.active) {
-            let nx = dx / d
-            let ny = dy / d
-            let f = pipe.strength * d / pipe.range
-            force.x += nx * f
-            force.y += ny * f
-            if (connections.length) {
-                this.suckPath = 'pipe'
+        if (pipe) {
+            let dx = pipe.x - x
+            let dy = pipe.y - y
+            let d = dist(dx, dy)
+            if (d < pipe.range && pipe.active) {
+                let nx = dx / d
+                let ny = dy / d
+                let f = pipe.strength * d / pipe.range
+                force.x += nx * f
+                force.y += ny * f
+                if (connections.length) {
+                    this.suckPath = 'pipe'
+                    seenId++
+                    this.seen = seenId
+                    let q = [this]
+                    while (q.length) {
+                        let ball = q.splice(0, 1)[0]
+                        for (let connection of ball.connections) {
+                            let other = connection.other(ball)
+                            if (other.seen == seenId) continue
+                            other.seen = seenId
+                            other.suckPath = connection
+                            q.push(other)
+                        }
+                    }
+                } else {
+                    if (d < pipe.range / 2) {
+                        this.pipeSucked = true
+                        return
+                    }
+                }
+            } else if (this.suckPath == 'pipe') {
+
+                this.suckPath = null
                 seenId++
                 this.seen = seenId
                 let q = [this]
@@ -593,30 +626,9 @@ class Ball {
                         let other = connection.other(ball)
                         if (other.seen == seenId) continue
                         other.seen = seenId
-                        other.suckPath = connection
+                        other.suckPath = null
                         q.push(other)
                     }
-                }
-            } else {
-                if (d < pipe.range / 2) {
-                    this.pipeSucked = true
-                    return
-                }
-            }
-        } else if (this.suckPath == 'pipe') {
-
-            this.suckPath = null
-            seenId++
-            this.seen = seenId
-            let q = [this]
-            while (q.length) {
-                let ball = q.splice(0, 1)[0]
-                for (let connection of ball.connections) {
-                    let other = connection.other(ball)
-                    if (other.seen == seenId) continue
-                    other.seen = seenId
-                    other.suckPath = null
-                    q.push(other)
                 }
             }
         }
@@ -634,7 +646,21 @@ class Ball {
         this.force = force
     }
     move() { // Ball.move
-        let { x, y, vx, vy, size, mass, force, connections, structureMove } = this
+        let { x, y, vx, vy, size, mass, force, connections, structureMove, surfaceStick, lastSleepText, awake } = this
+
+        if (time > lastSleepText + 500 && !awake) {
+            this.lastSleepText = time
+            floatingText('z', x + randint(-40, 20), y, 20, 1)
+        }
+
+        if (norm(force.x, force.y) < sq(surfaceStick?.sticky || 0)) {
+            force.x = 0
+            force.y = 0
+            vx = 0
+            vy = 0
+        } else if (surfaceStick) {
+            this.surfaceStick = null
+        }
 
         if (mouse.draggedBall == this && !connections.length) {
             let collisionTicks = false
@@ -966,7 +992,10 @@ class Surface {
         this.friction = 0.5
         this.sticky = 0
         if (id == 'sticky1') {
-            this.sticky = 0.5
+            this.sticky = 30
+        }
+        if (id == 'sticky2') {
+            this.sticky = 90
         }
         this.id = id
         this.vx1 = 0;
@@ -1077,11 +1106,11 @@ class Wall {
             surfaces.push(s)
         }
     }
-    draw() {
+    draw() { // wall.draw
         let { surfaces, id } = this
         save()
         scroll()
-        if (id == 'basic') {
+        if (['basic', 'sticky1', 'sticky2'].includes(id)) {
             beginPath()
             moveTo(surfaces[0].x1, surfaces[0].y1)
             for (let surface of surfaces) {
@@ -1119,7 +1148,7 @@ class Pipe {
         this.active = false
         this.previousActive = false
         this.strength = 15
-        this.range = 50
+        this.range = 75
     }
     tick() { // Pipe.tick
         let { path, range, x, y } = this
@@ -1306,7 +1335,7 @@ class Mouse {
                 let cell = boundingBoxes[j]?.[i]
                 if (!cell) continue
                 for (let ball of cell) {
-                    if (ball.seen == seenId || !(ball instanceof Ball) || !ball.detachable && ball.connections.length) continue
+                    if (ball.seen == seenId || !(ball instanceof Ball) || !ball.detachable && ball.connections.length || !ball.awake) continue
                     ball.seen = seenId
                     let d = norm(x, y, ball.x, ball.y)
                     if (d < min(closest, sq(grabRange))) {
@@ -1569,6 +1598,7 @@ class Button {
         if (id.includes('Target')) {
             let radius = 10
             beginPath()
+            this.x = canvas.width / 2 + 300
             roundRect(x, y, width, height, radius)
             strokeStyle = '#000'
             lineWidth = 10
@@ -1763,11 +1793,63 @@ class CompleteScreen {
         restore()
     }
 }
+
+class FloatText {
+    constructor(t, x, y, size, type) {
+        this.t = t
+        this.x = x
+        this.y = y
+        this.size = size
+        if (type == 1) this.endLife = time + 1000
+        if (type == 2) this.endLife = time + 2000
+        this.type = type
+    }
+    tick() {
+        let { t, x, y, size, endLife, type } = this
+        if (type == 1) {
+            this.y += 1
+        }
+        if (time > endLife) {
+            for (let i = 0; i < floatingTexts.length; i++) {
+                if (this == floatingTexts[i]) {
+                    floatingTexts.splice(i, 1)
+                    return true
+                }
+            }
+        }
+    }
+    draw() {
+        let { t, x, y, size, endLife, type } = this
+        save()
+        scroll()
+        beginPath()
+        scale(1, -1)
+        if (type == 1) {
+            globalAlpha = (endLife - time) / 1000
+            text(t, x, -y, size)
+        }
+        if (type == 2) {
+            globalAlpha = (endLife - time) / 500
+            translate(x, -y)
+            text(t, 0, 0, -(max(endLife-time-1500,0)-500)/500*size)
+        }
+        restore()
+    }
+}
+
+let floatingTexts = []
+function floatingText(...args) {
+    floatingTexts.push(new FloatText(...args))
+}
+
 let completeScreen = null
 
 let gameState = 'menu'
 
-let levelInfo = { 1: [4, 12, 3, 3] }
+let levelInfo = {
+    1: [4, 12, 3, 3],
+    2: [8, 14, 18, 33],
+}
 let levelChallenges = (_ => {
     try {
         return JSON.parse(localStorage.levelChallenges || '{}')
@@ -1806,7 +1888,7 @@ function setupLevel(level) {
     }
     if (level == 1) {
         createSquare(0, 20)
-        wall('basic', -700, -500, -700, -300, -500, -150, -300, -50, -100, 0, 200, 0, 400, -50, 500, -100, 600, -150, 700, -150, 800, -100, 900, -75, 1000, -50, 1000, -500)
+        wall('sticky1', -700, -500, -700, -300, -500, -150, -300, -50, -100, 0, 200, 0, 400, -50, 500, -100, 600, -150, 700, -150, 800, -100, 900, -75, 1000, -50, 1000, -500)
         wall('transparent', -700, -500, 1000, -500, 1000, 3000, -700, 3000)
         for (let i = 0; i < 10; i++) {
             ball(randfloat(0, 100), randfloat(20, 120), 'black')
@@ -1830,11 +1912,39 @@ function setupLevel(level) {
         scrolly = -50
         zoom = 2
     }
+    if (level == 2) {
+        createSquare(50, 20)
+        wall('sticky2', -500, 0, 200, 0, 250, -25, 275, -50, 275, -75, 0, -1000, -500, -1000)
+        wall('sticky2', 700, -300, 1500, -300, 1500, -1000)
+        surfaces.push(new Surface(-500, -1000, -500, 2000, 'transparent'))
+        surfaces.push(new Surface(1500, -1000, 1500, 2000, 'transparent'))
+        for (let i = 0; i < 15; i++) {
+            ball(randfloat(50, 150), randfloat(20, 120), 'black')
+        }
+        for (let i = 0; i < 5; i++) {
+            ball(randfloat(-450, 0), randfloat(50, 100), 'black')
+        }
+        for (let i = 0; i < 10; i++) {
+            ball(randfloat(900, 1400), -280, 'black', false)
+        }
+        pipe = new Pipe('basic', 1200, 100, 1200, 400, 1350, 400, 1350, 2000)
+        scrollLimits = {
+            zoomMin: 1,
+            zoomMax: 1.5,
+            left: -500,
+            right: 1500,
+            up: 700,
+            down: -700
+        }
+        scrollx = 500
+        scrolly = -50
+        zoom = 1.5
+    }
     clampScroll()
     updateScreen()
 }
 
-let level = 1
+let level = 2
 
 resize()
 setupLevel(level)
