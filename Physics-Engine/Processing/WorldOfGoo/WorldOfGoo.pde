@@ -92,4 +92,11 @@ void draw() {
     b.render();
   }
   mouse.render();
+  //if (key == 'p') {
+  //   for (Ball b: balls) {
+  //     for (Connection c: b.connections) {
+  //       c.stiffness = 100;
+  //     }
+  //   }
+  //}
 }

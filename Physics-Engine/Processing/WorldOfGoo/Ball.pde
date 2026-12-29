@@ -30,7 +30,7 @@ void connect(Ball b1, Ball b2, float a, float b, float c) {
 
 void connect(Ball b1, Ball b2) {
   float dist = dist(b1.x, b1.y, b2.x, b2.y);
-  float damp = 0.03;
+  float damp = 0.3;
   float strength = 0.5;
   connect(b1, b2, dist, damp, strength);
 }
@@ -160,13 +160,14 @@ class Ball {
         float rvx = vx - c.target.vx;
         float rvy = vy - c.target.vy;
         float rv = rvx * nx + rvy * ny;
+        float fd = -c.damp*rv;
 
-        float fnet = fs;
+        float fnet = fs+fd;
 
         forcex += fnet * nx;
         forcey += fnet * ny;
-        forcex += -c.damp*rvx*mass;
-        forcey += -c.damp*rvy*mass;
+        //forcex += -c.damp*rvx*mass;
+        //forcey += -c.damp*rvy*mass;
       } else {
         forcex += random(-1, 1);
         forcey += random(-1, 1);
