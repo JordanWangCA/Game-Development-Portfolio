@@ -146,12 +146,15 @@ class Player {
 Player player = new Player(950, 450); // Create a new player
 ArrayList<Laser> lasers = new ArrayList<Laser>(); // Create a list of lasers
 class Enemy {
-  float x, y, health, size, maxHealth, deathTimer, type, speed, angle;
+  float x, y, targetx, targety, health, size, maxHealth, deathTimer, type, speed, angle, lastAttack;
   Enemy(float _x, float _y, int _type) {
     x = _x;
     y = _y;
+    targetx = x;
+    targety = y;
     deathTimer = 0;
     type = _type;
+    lastAttack = 0;
     if (type == 1) {
       size = 30;
       maxHealth = 30;
@@ -172,10 +175,25 @@ class Enemy {
       maxHealth = 80;
       speed = 0.6;
     }
+    if (type == 5) {
+      size = 100;
+      maxHealth = 200;
+      speed = 0.1;
+    }
+    if (type == 6) {
+      size = 35;
+      maxHealth = 50;
+      speed = 2;
+    }
     if (type == -1) {
       size = 20;
       maxHealth = 10;
-      speed = 2;
+      speed = 2.5;
+    }
+    if (type == -2) {
+      size = 20;
+      maxHealth = 30;
+      speed = 3;
     }
     health = maxHealth;
   }
@@ -184,15 +202,28 @@ class Enemy {
     angle = _angle;
   }
   void move() {
+    float dir = atan2(x-player.x, y-player.y);
     if (type == -1) {
       x += cos(angle+PI/2)*speed;
-      y+= sin(angle+PI/2)*speed;
-      if (x<0||x>1920||y<0||y>1000){
+      y -= sin(angle+PI/2)*speed;
+      if (x<0||x>1920||y<0||y>1000) {
         deathTimer += 1;
       }
+    } else if (type == 6) {
+      if (pow(player.x-x, 2)+pow(player.y-y, 2)>90000) {
+        x -= sin(dir)*speed;
+        y -= cos(dir)*speed;
+      } else {
+        x += sin(dir)*speed;
+        y += cos(dir)*speed;
+      }
+      if (millis()-lastAttack>2000){
+        lastAttack = millis();
+        enemies.add(new Enemy(x, y, -2, dir));
+      }
     } else {
-      x -= sin(atan2(x-player.x, y-player.y))*speed;
-      y -= cos(atan2(x-player.x, y-player.y))*speed;
+      x -= sin(dir)*speed;
+      y -= cos(dir)*speed;
     }
   }
   void render() {
@@ -225,8 +256,29 @@ class Enemy {
       }
       endShape(CLOSE);
     }
+    if (type == 5) {
+      speed = min((200-health)/40, 3);
+      size = max(health/2, 10);
+      fill(255, 255, 255, 255-255*deathTimer);
+      circle(0, 0, 2*size);
+    }
+    if (type == 6) {
+      fill(66, 245, 230, 255-255*deathTimer);
+      rotate(-atan2(player.x-x, player.y-y)+PI);
+      quad(-size/2, 0, size/2, 0, size, size, -size, size);
+      rotate(atan2(player.x-x, player.y-y)-PI);
+    }
     if (type == -1) {
       fill(255, 174, 0, 255-255*deathTimer);
+      beginShape();
+      for (float a = 0; a < TWO_PI; a += TWO_PI / 3) {
+        vertex(-sin(a+angle) * size, -cos(a+angle) * size);
+      }
+      endShape(CLOSE);
+    }
+    if (type == -2) {
+      angle = atan2(x-player.x, y-player.y);
+      fill(66, 245, 230, 255-255*deathTimer);
       beginShape();
       for (float a = 0; a < TWO_PI; a += TWO_PI / 3) {
         vertex(-sin(a+angle) * size, -cos(a+angle) * size);
@@ -397,19 +449,18 @@ void checkGameOver() {
   }
 }
 
-// Global variables
+// Global variabless
 ArrayList<Enemy> enemies = new ArrayList<Enemy>();
 int waveTimer = 0;
-int wave = 20;
+int wave = 30;
 boolean gameOver=false;
 int time;
 PFont font;
 float spawnNextEnemy=1000;
-PImage backgroundGrid;
 Window window = new Window(700, 1200, 200, 700);
 int[] keys = {0, 0, 0, 0};
 int[] reloadColors = {#9e9e9e, #c40000, #2676ff, #14ad00, #dbd144};
-float[] spawnChance = {0, 0.8, 0.92, 0.95};
+float[] spawnChance = {0, 0.8, 0.92, 0.95, 0.98, 0.99};
 
 // Runs once
 void setup() {
@@ -419,7 +470,6 @@ void setup() {
   font = createFont("Perpetua Bold", 10);
   textFont(font);
   frameRate(60);
-  backgroundGrid = loadImage("backgroundGrid.jpg");
 }
 
 // Runs continuously every frame
@@ -474,6 +524,5 @@ void keyReleased() {
     keys[3] = 0;
   }
 } // End of function
-
 
 
