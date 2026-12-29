@@ -15,7 +15,7 @@ class Window {
     targetRight = r;
     targetUp = u;
     targetDown = d;
-    shrinkRate = 0.1;
+    shrinkRate = log(wave)/10;
   }
   void move() { // Moves window and adjusts window size towards target
     left += (targetLeft-left)*0.15;
@@ -31,18 +31,27 @@ class Window {
     targetUp += shrinkRate;
     targetDown -= shrinkRate;
   }
+  void drawGrid(int gridSize) {
+    strokeWeight(0);
+    stroke(0);
+    for (float i = gridSize-window.left%gridSize; i<window.right-window.left; i+=gridSize) { // Vertical lines
+      line(i, 0, i, window.down-window.up);
+    }
+    for (float i = gridSize-window.up%gridSize; i<window.down-window.up; i+=gridSize) { // Horizontal lines
+      line(0, i, window.right-window.left, i);
+    }
+  }
 }// End of class
-Window window = new Window(700, 1200, 200, 700); // Create a window
-class laser {
+class Laser {
   // Attributes
   float x, y, dx, dy, speed, damage;
-  laser(float _x, float _y, float _dx, float _dy) { // Setup laser
+  Laser(float _x, float _y, float _dx, float _dy, float _speed, float _damage) { // Setup laser
     x = _x;
     y = _y;
     dx = _dx;
     dy = _dy;
-    speed = 5;
-    damage = 10;
+    speed = _speed;
+    damage = _damage;
   }
   boolean move() { // Moves laser
     x += dx*speed;
@@ -74,14 +83,12 @@ class laser {
     line(x-window.left, y-window.up, x+dx*15-window.left, y+dy*15-window.up); // Outline
   }
 } // End of class
-int[] keys = {0, 0, 0, 0};
-int[] reloadColors = {#9e9e9e, #c40000, #2676ff, #14ad00, #dbd144};
 class Player {
   // Attributes
   float x, y;
   float size = 1;
   int lastShot = -1000;
-  int reloadSpeed = 100;
+  int reloadSpeed = 1000;
   int lastReload = 0;
   int loadedLasers = 0;
   int maxLoadedLasers = 2;
@@ -137,7 +144,7 @@ class Player {
   }
 } // End of class
 Player player = new Player(950, 450); // Create a new player
-ArrayList<laser> lasers = new ArrayList<laser>(); // Create a list of lasers
+ArrayList<Laser> lasers = new ArrayList<Laser>(); // Create a list of lasers
 class Enemy {
   float x, y, health, size, maxHealth, deathTimer;
   Enemy(float _x, float _y) {
@@ -155,16 +162,18 @@ class Enemy {
   void render() {
     noStroke();
     strokeCap(ROUND);
+    translate(x-window.left,y-window.up);
     fill(0, 0, 0, 255-255*deathTimer);
-    rect(x-window.left-size, y-window.up-size, size*2, size*2);
+    rect(-size, -size, size*2, size*2);
     if (deathTimer == 0) {
       strokeWeight(10);
       stroke(100);
-      line(x-window.left-size+5, y-window.up-size-12, x-window.left+size-5, y-window.up-size-12);
+      line(-size+5, -size-12, +size-5, -size-12);
       stroke(6, 181, 0);
       strokeWeight(11);
-      line(x-window.left-size+5, y-window.up-size-12, x-window.left-size+5+health/maxHealth*(2*size-10), y-window.up-size-12);
+      line(-size+5, -size-12, -size+5+health/maxHealth*(2*size-10), -size-12);
     }
+    resetMatrix();
   }
   void damage(float amount) {
     health -= amount;
@@ -173,50 +182,8 @@ class Enemy {
     }
   }
 } // End of class
-ArrayList<Enemy> enemies = new ArrayList<Enemy>();
-// Runs once
-void setup() {
-  windowTitle("Survive");
-}
-int waveTimer = 0;
-int wave = 1;
-// Runs continuously every frame
-void draw() {
-  window.move();
-  background(200); // Grey background
-  // Background grid
-  strokeWeight(0);
-  stroke(0);
-  //int gridSize = 120;
-  //for (float i = gridSize-window.left%gridSize; i<window.right-window.left; i+=gridSize) { // Vertical lines
-  //  line(i, 0, i, window.down-window.up);
-  //}
-  //for (float i = gridSize-window.up%gridSize; i<window.down-window.up; i+=gridSize) { // Horizontal lines
-  //  line(0, i, window.right-window.left, i);
-  //}
-  player.move();
-  if (random(255)<0.5*(sqrt(wave+8)-2) && millis()-waveTimer < 30000) { // Spawn enemy randomly
-    float randx = random(1920);
-    float randy = random(1000);
-    if ((randx-player.x)*(randx-player.x)+(randy-player.y)*(randy-player.y) > 10000) { // prevent enemies from spawning on player
-      enemies.add(new Enemy(random(1920), random(1000)));
-    }
-  }
-  if (millis() - player.lastReload > player.reloadSpeed) { // Reload lasers
-    player.lastReload = millis();
-    player.loadedLasers += 1;
-    if (player.loadedLasers > player.maxLoadedLasers) { // Prevent lasers from going over max
-      player.loadedLasers = player.maxLoadedLasers;
-    }
-  }
-  if ((mousePressed && mouseButton == LEFT||keyPressed && key == ' ') && millis() - player.lastShot > 100 && player.loadedLasers > 0) { // Shoot laser
-    if (player.loadedLasers == player.maxLoadedLasers) {
-      player.lastReload = millis();
-    }
-    player.lastShot = millis();
-    player.loadedLasers -= 1;
-    lasers.add(new laser(player.x, player.y, sin(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)), cos(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up))));
-  }
+
+void processLasers() {
   for (int i = lasers.size()-1; i>=0; i--) { // Process each laser
     if (lasers.get(i).move()) {
       lasers.remove(i); // Remove laser if laser hit wall
@@ -233,7 +200,58 @@ void draw() {
       }
     }
   }
-  // Check enemy collisions with player
+}
+
+void processEnemies () {
+  for (int i = 0; i<enemies.size(); i++) { // Process each enemy
+    if (!gameOver) {
+      enemies.get(i).move();
+    }
+    enemies.get(i).render();
+    if (enemies.get(i).deathTimer > 0) {
+      enemies.get(i).deathTimer += 0.1;
+      enemies.get(i).size *= 1.05;
+      if (enemies.get(i).deathTimer > 1) {
+        enemies.remove(i);
+      }
+    }
+  }
+}
+
+void spawnEnemies() {
+  if (spawnNextEnemy<time && time-waveTimer < 30000) { // Spawn enemy randomly
+    spawnNextEnemy = time + random(45000/(wave+8), 80000/(wave+8));
+    float randx = random(1920);
+    float randy = random(1000);
+    if ((randx-player.x)*(randx-player.x)+(randy-player.y)*(randy-player.y) > 10000) { // prevent enemies from spawning on player
+      enemies.add(new Enemy(randx, randy));
+    }
+  }
+}
+
+void reloadLasers() {
+  if (time - player.lastReload > player.reloadSpeed) { // Reload lasers
+    player.lastReload = time;
+    player.loadedLasers += 1;
+    if (player.loadedLasers > player.maxLoadedLasers) { // Prevent lasers from going over max
+      player.loadedLasers = player.maxLoadedLasers;
+    }
+  }
+}
+
+void shootLasers() {
+  if ((mousePressed && mouseButton == LEFT||keyPressed && key == ' ') && time - player.lastShot > 100 && player.loadedLasers > 0) { // Shoot laser
+    if (player.loadedLasers == player.maxLoadedLasers) {
+      player.lastReload = time;
+    }
+    player.lastShot = time;
+    player.loadedLasers -= 1;
+    float randomAngle = random(-0.1, 0.1);
+    lasers.add(new Laser(player.x, player.y, sin(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle), cos(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle), 5, 10));
+  }
+}
+
+void detectEnemyCollision() {
   for (int j = enemies.size()-1; j>=0; j--) {
     if ((player.x-enemies.get(j).x)*(player.x-enemies.get(j).x)+(player.y-enemies.get(j).y)*(player.y-enemies.get(j).y)<enemies.get(j).size*enemies.get(j).size) {
       if (enemies.get(j).deathTimer == 0) {
@@ -245,44 +263,99 @@ void draw() {
       }
     }
   }
-  for (int i = 0; i<enemies.size(); i++) { // Process each enemy
-    enemies.get(i).move();
-    enemies.get(i).render();
-    if (enemies.get(i).deathTimer > 0) {
-      enemies.get(i).deathTimer += 0.1;
-      enemies.get(i).size *= 1.05;
-      if (enemies.get(i).deathTimer > 1) {
-        enemies.remove(i);
-      }
-    }
-  }
   window.shrink();
   player.render();
+}
+
+void drawWaveBar() {
   resetMatrix();
   strokeWeight(30);
   stroke(150);
-  line((window.right-window.left)/2-200, 50, (window.right-window.left)/2+200, 50);
+  line(width/2-200, 50, width/2+200, 50);
   strokeWeight(23);
   stroke(6, 181, 0);
-  if (millis()-waveTimer<30000) {
-    line((window.right-window.left)/2-200, 50, (window.right-window.left)/2-200+(millis()-waveTimer)/75, 50);
-  } else if (millis()-waveTimer<60000){
-    if (enemies.size() < 4){
+  if (time-waveTimer<30000) {
+    line(width/2-200, 50, width/2-200+(time-waveTimer)/75, 50);
+  } else if (time-waveTimer<60000) {
+    if (enemies.size() < 4) {
       wave += 1;
-      waveTimer = millis();
+      waveTimer = time;
+      window.shrinkRate = log(wave)/10;
     } else {
-      line((window.right-window.left)/2-200, 50, (window.right-window.left)/2+200, 50);
+      line(width/2-200, 50, width/2+200, 50);
       strokeWeight(23);
       stroke(181, 0, 0);
-      line((window.right-window.left)/2-200, 50, (window.right-window.left)/2-200+(millis()-waveTimer-30000)/75, 50);
+      line(width/2-200, 50, width/2-200+(time-waveTimer-30000)/75, 50);
     }
-  } else{
-    waveTimer = millis();
+  } else {
+    waveTimer = time;
     wave += 1;
+    window.shrinkRate = log(wave)/10;
   }
   textSize(20);
   fill(0);
-  text("Wave "+wave,(window.right-window.left)/2-25,57);
+  text("Wave "+wave, width/2, 57);
+  if (gameOver) {
+    fill(25, 42, 69, 200);
+    noStroke();
+    rect(0, 0, width, height);
+    textSize(100);
+    fill(255);
+    text("Game Over", width/2, height/2-50);
+  }
+}
+
+void checkGameOver() {
+  if (width<=120 || height<=120) { // Check for gameover
+    gameOver = true;
+    window.targetLeft = -10;
+    window.targetRight = 1910;
+    window.targetUp = 0;
+    window.targetDown = 1000;
+  }
+}
+
+// Global variables
+ArrayList<Enemy> enemies = new ArrayList<Enemy>();
+int waveTimer = 0;
+int wave = 1;
+boolean gameOver=false;
+int time;
+PFont font;
+float spawnNextEnemy=1000;
+PImage backgroundGrid;
+Window window = new Window(700, 1200, 200, 700);
+int[] keys = {0, 0, 0, 0};
+int[] reloadColors = {#9e9e9e, #c40000, #2676ff, #14ad00, #dbd144};
+
+// Runs once
+void setup() {
+  size(500, 500);
+  textAlign(CENTER);
+  windowTitle("Survive");
+  font = createFont("Perpetua Bold", 10);
+  textFont(font);
+  frameRate(60);
+  backgroundGrid = loadImage("backgroundGrid.jpg");
+}
+
+// Runs continuously every frame
+void draw() {
+  background(200);
+  time = millis();
+  window.move();
+  checkGameOver();
+  // window.drawGrid(40);
+  processLasers();
+  processEnemies();
+  if (!gameOver) {
+    player.move();
+    spawnEnemies();
+    reloadLasers();
+    shootLasers();
+    detectEnemyCollision();
+  }
+  drawWaveBar();
 } // End of function
 
 // Detects when key down
@@ -318,5 +391,3 @@ void keyReleased() {
     keys[3] = 0;
   }
 } // End of function
-
-
