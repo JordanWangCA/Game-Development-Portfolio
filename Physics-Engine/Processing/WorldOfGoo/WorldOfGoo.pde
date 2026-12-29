@@ -28,6 +28,10 @@ void scroll() {
   translate(-scrollx+600/scale, scrolly-400/scale);
 }
 
+float dist(float a, float b) {
+  return dist(a,b,0,0);
+}
+
 PVector transform(float x, float y) {
   return new PVector((x / scale) + scrollx - 600/scale, -(y / scale) - scrolly + 400/scale);
 }
@@ -44,7 +48,7 @@ ArrayList<Wall> walls = new ArrayList<Wall>();
 ArrayList<Ball> balls = new ArrayList<Ball>();
 int time = 0;
 int fps = 30;
-float dt = 1.0/fps;
+float dt = 1.0/100;
 ArrayList<Triangle> triangles = new ArrayList<Triangle>();
 Mouse mouse = new Mouse();
 
@@ -54,25 +58,17 @@ void setup() {
   wall(1, -2000, 0, 4000, 100);
   wall(1, -550, 0, 50, 500);
   wall(1, 500, 0, 50, 500);
-  //wall(1, -250, 500, 500, 50);
-  ball(2, 0, 300);
-  ball(1, 0, 400);
-  ball(1, 100, 400);
-  ball(2, 100, 300);
-  for (int i = 0; i< 20; i++) ball(1,random(-500,500),random(100,500));
-  connect(balls.get(0),balls.get(1));
-  connect(balls.get(0),balls.get(2));
-  connect(balls.get(0),balls.get(3));
-  connect(balls.get(1),balls.get(2));
-  connect(balls.get(1),balls.get(3));
-  connect(balls.get(2),balls.get(3));
+  
+  summonSquare(1,300,1);
+  for (int i = 0; i< 30; i++) ball(1,random(-500,500),random(100,500));
+  //ball(4,0,500);
 }
 
 void draw() {
   time++;
   background(100);
   mouse.tick();
-  for (int i = 0; i < fps; i++) {
+  for (int i = 0; i < 1/dt; i++) {
     for (Ball b : balls) {
       b.tick();
       b.calcForces();

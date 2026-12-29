@@ -31,9 +31,9 @@ class Mouse {
 
     // Get closest ball
     cball = null;
-    float closest = 41/scale;
+    float closest = 10e9;
     for (Ball b : balls) {
-      if (dist(b.x, b.y, mouse.x, mouse.y)<b.radius+40/scale && dist(b.x, b.y, mouse.x, mouse.y) < closest && (b.state != 1 || key == 'o')) {
+      if (dist(b.x, b.y, mouse.x, mouse.y)<50/scale && dist(b.x, b.y, mouse.x, mouse.y) < closest && (b.state != 1 || key == 'o')) {
         cball = b;
         closest = dist(b.x, b.y, mouse.x, mouse.y);
       }
@@ -71,41 +71,69 @@ class Mouse {
     // Find possible connections
     if (dball != null && !inAnyTriangle(dball)) {
       closeBalls.clear();
-      boolean tooClose = false;
       for (Ball b : balls) {
         if (b == dball || b.state == 0) continue;
-        float d = dist(b.x, b.y, dball.x, dball.y);
-        if (d < 50) {
-          tooClose = true;
-          break;
-        }
-        if (d <= 140) {
+        float d = dist(b,dball);
+        //if (d < 50) {
+        //  continue;
+        //}
+        if (d <= Ball.maxLen) {
           closeBalls.add(b);
         }
       }
-      if (tooClose || closeBalls.size() < dball.minConnections || dball.connections.size()>0) {
+      if (dball.connections.size()>0) {
         closeBalls.clear();
       } else {
         closeBalls.sort((a, b) -> {
-          float da = dist(a.x, a.y, dball.x, dball.y);
-          float db = dist(b.x, b.y, dball.x, dball.y);
+          float da = dist(a,dball);
+          float db = dist(b,dball);
           return Float.compare(da, db);
         }
         );
+        float sum = 0;
+        float largest = Ball.maxLen+1;
+        for (Ball b: closeBalls) {
+          sum += dist(b,dball);
+          if (sum>dball.maxConnections*130.0) {
+            largest = dist(b,dball);
+            break;
+          }
+        }
+        float l = largest;
+        closeBalls.removeIf(b->dist(dball,b)>=l);
       }
     }
     if (dball != null && inAnyTriangle(dball)) closeBalls.clear();
   }
   void releaseBall() {
-    for (int i = 0; i<min(dball.maxConnections, closeBalls.size()); i++) {
-      Ball b = closeBalls.get(i);
-      connect(b, dball);
+    boolean lineConnection = false;
+    if (closeBalls.size()>=2) {
+      for (int i=0; i<closeBalls.size()-1; i++) {
+        for (int j=i; j<closeBalls.size(); j++) {
+          Ball b1 = closeBalls.get(i);
+          Ball b2 = closeBalls.get(j);
+          if (abs(atan2(b1.y-dball.y, b1.x-dball.x)-atan2(dball.y-b2.y, dball.x-b2.x))<PI/4 && dist(b1.x, b1.y, b2.x, b2.y)<150) {
+            connect(b1,b2);
+            dball.delete();
+            lineConnection = true;
+            break;
+          }
+        }
+        if (lineConnection) break;
+      }
+    }
+    if (!lineConnection && closeBalls.size()>=dball.minConnections) {
+      for (int i = 0; i<min(dball.maxConnections, closeBalls.size()); i++) {
+        Ball b = closeBalls.get(i);
+        connect(b, dball);
+      }
     }
     if (closeBalls.size()==0) {
-      dball.vx = (x-lastx)/dball.mass/4;
-      dball.vy = (y-lasty)/dball.mass/4;
+      dball.vx = (x-lastx)/4;
+      dball.vy = (y-lasty)/4;
     }
     dball = null;
+    cball = null;
   }
   void render() {
     scroll();
@@ -150,11 +178,30 @@ class Mouse {
   }
   void renderPossibleConnections() {
     if (dball != null) {
-      for (int i = 0; i<min(dball.maxConnections, closeBalls.size()); i++) {
-        Ball b = closeBalls.get(i);
-        strokeWeight(10);
-        stroke(255, 100);
-        line(dball.x, dball.y, b.x, b.y);
+      boolean lineConnection = false;
+      if (closeBalls.size()>=2) {
+        for (int i=0; i<closeBalls.size()-1; i++) {
+          for (int j=i; j<closeBalls.size(); j++) {
+            Ball b1 = closeBalls.get(i);
+            Ball b2 = closeBalls.get(j);
+            if (abs(atan2(b1.y-dball.y, b1.x-dball.x)-atan2(dball.y-b2.y, dball.x-b2.x))<PI/4 && dist(b1.x, b1.y, b2.x, b2.y)<150) {
+              strokeWeight(10);
+              stroke(255, 100);
+              line(b1.x, b1.y, b2.x, b2.y);
+              lineConnection = true;
+              break;
+            }
+          }
+          if (lineConnection) break;
+        }
+      }
+      if (!lineConnection && closeBalls.size()>=dball.minConnections) {
+        for (int i = 0; i<min(dball.maxConnections, closeBalls.size()); i++) {
+          Ball b = closeBalls.get(i);
+          strokeWeight(10);
+          stroke(255, 100);
+          line(dball.x, dball.y, b.x, b.y);
+        }
       }
     }
   }

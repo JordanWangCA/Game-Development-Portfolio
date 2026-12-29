@@ -32,46 +32,20 @@ void connect(Ball b1, Ball b2) {
   float dist = dist(b1.x, b1.y, b2.x, b2.y);
   float damp = 0.3;
   float strength = 0.5;
+  int type = b1.type;
+  if (dist<50) dist = 50;
+  if (type == 3) {
+    strength = 50;
+    damp = 50;
+  }
   connect(b1, b2, dist, damp, strength);
-}
-
-class Triangle {
-  Ball a, b, c;
-  Triangle(Ball q, Ball w, Ball e) {
-    a = q;
-    b = w;
-    c = e;
-  }
-  boolean inTriangle(Ball p) {
-    float x = p.x;
-    float y = p.y;
-    float x1 = a.x;
-    float y1 = a.y;
-    float x2 = b.x;
-    float y2 = b.y;
-    float x3 = c.x;
-    float y3 = c.y;
-    float denom = (y2 - y3)*(x1 - x3) + (x3 - x2)*(y1 - y3);
-    float alpha = ((y2 - y3)*(x - x3) + (x3 - x2)*(y - y3)) / denom;
-    float beta  = ((y3 - y1)*(x - x3) + (x1 - x3)*(y - y3)) / denom;
-    float gamma = 1.0 - alpha - beta;
-    float m = 0.5;
-    return (alpha >= -m) && (beta >= -m) && (gamma >= -m);
-  }
-}
-boolean inAnyTriangle(Ball b) {
-  for (Triangle t : triangles) {
-    if (t.inTriangle(b)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 
 class Ball {
+  static final float maxLen = 151;
   int type;
-  float x, y, vx = 0, vy = 0, mass, bouncyness = 0.5, radius = 13;
+  float x, y, vx = 0, vy = 0, mass = 1, bouncyness = 0.5, radius = 13;
   float id = random(0, 10000.0);
   float forcex = 0, forcey = 0;
   boolean collision = false;
@@ -80,17 +54,28 @@ class Ball {
   int minConnections = 2;
   int maxConnections = 2;
   int state = 0;
+  boolean remove = false;
   Wall w = new Wall(0, 0, 0, 0, 0);
   ArrayList<Connection> connections = new ArrayList<Connection>();
+  ArrayList<Ball> rconnections = new ArrayList<Ball>();
   Ball(int _type, float _x, float _y) {
     type = _type;
     x = _x;
     y = _y;
     if (type == 1) {
-      mass = 1;
-      maxConnections = 3;
+      maxConnections = 2;
     }
-    if (type == 2) mass = 1;
+    if (type == 2) {
+      radius = 10;
+    }
+    if (type == 3) {
+      mass = 400;
+    }
+    if (type == 4) {
+      radius = 100;
+      mass = 100;
+      maxConnections = 0;
+    }
   }
   boolean collision() {
     for (Wall w : walls) {
@@ -139,9 +124,18 @@ class Ball {
     return newp;
   }
   void tick() {
-    if (connections.size()>0) state = 1;
+    if (connections.size()>0) {
+      state = 1;
+    } else {
+      state = 0;
+    }
+    for (Ball b : rconnections) {
+      removeConnection(b);
+    }
+    rconnections.clear();
   }
   void calcForces() {
+    if (type == 2) return;
     tickcollision = false;
     forcex = 0;
     forcey = 0;
@@ -149,7 +143,11 @@ class Ball {
     for (Connection c : connections) {
       float dx = x - c.target.x;
       float dy = y - c.target.y;
-      float len = dist(dx, dy, 0, 0);
+      float len = dist(dx, dy);
+      if (len>c.dist*2 && mouse.dball == null) {
+        rconnections.add(c.target);
+        continue;
+      }
       if (len != 0) {
         float nx = dx / len;
         float ny = dy / len;
@@ -166,11 +164,36 @@ class Ball {
 
         forcex += fnet * nx;
         forcey += fnet * ny;
-        //forcex += -c.damp*rvx*mass;
-        //forcey += -c.damp*rvy*mass;
       } else {
         forcex += random(-1, 1);
         forcey += random(-1, 1);
+      }
+    }
+    // Ball collisions
+    for (Ball b : balls) {
+      if (b!=this && this!=mouse.dball && mouse.dball!=b && state == b.state) {
+        float dx = x-b.x;
+        float dy = y-b.y;
+        float dist = dist(b, this);
+        float ov = radius + b.radius - dist;
+        if (dist != 0) {
+          if (ov>0) {
+            float nx = dx/dist;
+            float ny = dy/dist;
+            float rvx = vx - b.vx;
+            float rvy = vy - b.vy;
+            float rv = rvx * nx + rvy * ny;
+            float k = 1;
+            float fnet = ov*k;
+            float fd = -1.0*sqrt(mass*k)*rv;
+            fnet += fd;
+            forcex += fnet*nx;
+            forcey += fnet*ny;
+          }
+        } else {
+          forcex += random(-1, 1);
+          forcey += random(-1, 1);
+        }
       }
     }
 
@@ -188,26 +211,10 @@ class Ball {
   void move() {
     vx += forcex/mass*dt;
     vy += forcey/mass*dt;
-    // move ball out of wall
-    //float maxStep = 50;
-    //float step = 1;
-    //while (collision() && step <= maxStep) {
-    //  boolean moved = false;
-    //  float[][] directions = {{0,-1},{1/sqrt(2),-1/sqrt(2)},{1,0},{1/sqrt(2),1/sqrt(2)},{0,1},{-1/sqrt(2),1/sqrt(2)},{-1,0},{-1/sqrt(2),-1/sqrt(2)}};
-    //  for (int i = 0; i < directions.length; i++) {
-    //    x += directions[i][0] * step;
-    //    y += directions[i][1] * step;
-    //    if (!collision()) {
-    //      moved = true;
-    //      break;
-    //    } else {
-    //      x -= directions[i][0] * step;
-    //      y -= directions[i][1] * step;
-    //    }
-    //  }
-
-    //  if (!moved) step += 1;
-    //}
+    if (type == 2) {
+      vx = 0;
+      vy = 0;
+    }
     if (this == mouse.dball) {
       vx = (mouse.x-x);
       vy = (mouse.y-y);
@@ -234,9 +241,31 @@ class Ball {
   }
   void render() {
     scroll();
-    fill(0);
-    strokeWeight(0);
-    circle(x, y, radius*2);
+    if (type == 1) {
+      fill(0);
+      strokeWeight(0);
+      circle(x, y, radius*2);
+    }
+    if (type == 2) {
+      strokeWeight(2);
+      stroke(0);
+      fill(30);
+      circle(x, y, radius*2);
+      fill(0);
+      rect(x-radius/2, y-radius/8, radius, radius/4);
+      rect(x-radius/8, y-radius/2, radius/4, radius);
+    }
+    if (type == 3) {
+      fill(0);
+      strokeWeight(2);
+      stroke(255);
+      circle(x, y, radius*2);
+    }
+    if (type == 4) {
+      fill(0);
+      strokeWeight(0);
+      circle(x, y, radius*2);
+    }
   }
   void renderConnections() {
     for (Connection c : connections) {
@@ -246,8 +275,78 @@ class Ball {
       line(x, y, c.target.x, c.target.y);
     }
   }
+  void delete() {
+    remove = true;
+    balls.removeIf(b -> b==this);
+  }
+  boolean connectedTo(Ball b) {
+    for (Connection c : connections) {
+      if (c.target == b) {
+        return true;
+      }
+    }
+    return false;
+  }
+  void removeConnection(Ball b) {
+    connections.removeIf(c -> c.target == b);
+    b.connections.removeIf(c -> c.target == this);
+  }
 }
 
-void ball(int a, float b, float c) {
-  balls.add(new Ball(a, b, c));
+Ball ball(int a, float b, float c) {
+  Ball p = new Ball(a, b, c);
+  balls.add(p);
+  return p;
+}
+void summonSquare(float x, float y, int type) {
+  Ball a = ball(type, x, y);
+  Ball b = ball(type, x+100, y);
+  Ball c = ball(type, x, y+100);
+  Ball d = ball(type, x+100, y+100);
+  connect(a, b);
+  connect(a, c);
+  connect(a, d);
+  connect(b, c);
+  connect(b, d);
+  connect(c, d);
+}
+
+float dist(Ball a, Ball b) {
+  return dist(a.x, a.y, b.x, b.y);
+}
+class Triangle {
+  Ball a, b, c;
+  Triangle(Ball q, Ball w, Ball e) {
+    a = q;
+    b = w;
+    c = e;
+  }
+  boolean inTriangle(Ball p) {
+    if (!a.connectedTo(b)||!b.connectedTo(c)||!c.connectedTo(a)) {
+      triangles.remove(this);
+      return false;
+    }
+    float x = p.x;
+    float y = p.y;
+    float x1 = a.x;
+    float y1 = a.y;
+    float x2 = b.x;
+    float y2 = b.y;
+    float x3 = c.x;
+    float y3 = c.y;
+    float denom = (y2 - y3)*(x1 - x3) + (x3 - x2)*(y1 - y3);
+    float alpha = ((y2 - y3)*(x - x3) + (x3 - x2)*(y - y3)) / denom;
+    float beta  = ((y3 - y1)*(x - x3) + (x1 - x3)*(y - y3)) / denom;
+    float gamma = 1.0 - alpha - beta;
+    float m = 0.3;
+    return (alpha >= -m) && (beta >= -m) && (gamma >= -m);
+  }
+}
+boolean inAnyTriangle(Ball b) {
+  for (int i = triangles.size()-1; i>=0; i--) {
+    if (triangles.get(i).inTriangle(b)) {
+      return true;
+    }
+  }
+  return false;
 }
