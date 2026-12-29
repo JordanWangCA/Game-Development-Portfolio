@@ -142,6 +142,9 @@ function randfloat(...args) {
 function randint(...args) {
     return floor(randfloat(...args))
 }
+function randchoice(arr) {
+    return arr[randint(arr.length)]
+}
 function transferBound(from, to) {
     to.left = from.left
     to.right = from.right
@@ -201,6 +204,7 @@ function gameAnimationFrame() {
         iterRun(balls, 'addBoundingBox')
         iterRun(surfaces, 'addBoundingBox')
         iterRun(connections, 'addBoundingBox')
+        iterRun(saws, 'addBoundingBox')
         if (pipe) pipe.tick()
         iterRun(balls, 'calculateForces')
         iterRun(balls, 'move')
@@ -208,6 +212,7 @@ function gameAnimationFrame() {
         if (time > nextFrame) { break }
     }
     if (pipe) pipe.draw()
+    iterRun(saws, 'draw')
     iterRun(walls, 'draw')
     iterRun(connections, 'draw')
     mouse.drawConnections()
@@ -269,9 +274,11 @@ let boundingBoxSize = 50
 let balls = []
 let seenId = 0
 let ballStats = {
-    'black': { size: 16, mass: 10, maxConnectionLen: 150, maxConnections: 2, minConnections: 2, detachable: false, connectionStrength: 1.5, connectionDamp: 1 },
-    'white': { size: 17, mass: 12, maxConnectionLen: 150, maxConnections: 4, minConnections: 2, detachable: false, connectionStrength: 2.5, connectionDamp: 1.5 },
-    'green': { size: 16, mass: 8, maxConnectionLen: 150, maxConnections: 3, minConnections: 2, detachable: true, connectionStrength: 1.5, connectionDamp: 1.5 },
+    'black': { size: 16, mass: 10, maxConnectionLen: 150, maxConnections: 2, minConnections: 2, detachable: false, connectionStrength: 2.5, connectionDamp: 1.5 },
+    'white': { size: 17, mass: 12, maxConnectionLen: 150, maxConnections: 4, minConnections: 2, detachable: false, connectionStrength: 3.5, connectionDamp: 2.5 },
+    'green': { size: 16, mass: 8, maxConnectionLen: 150, maxConnections: 3, minConnections: 2, detachable: true, connectionStrength: 2.5, connectionDamp: 1.5 },
+    'steel': { size: 16, mass: 20, maxConnectionLen: 200, maxConnections: 10, minConnections: 1, detachable: false, connectionStrength: 50, connectionDamp: 50 },
+    'pin': { size: 10, mass: 20, maxConnectionLen: 200, maxConnections: 10, minConnections: 1, detachable: false, connectionStrength: 50, connectionDamp: 50 },
 }
 class Ball {
     constructor(x, y, type = 'black', awake = true) {
@@ -436,7 +443,12 @@ class Ball {
         return false
     }
     calculateForces() { // Ball.calculateForces
-        const { x, y, vx, vy, size, mass, bound, connections, awake, structureMove, autoMove } = this
+        const { x, y, vx, vy, size, mass, bound, connections, awake, structureMove, autoMove, type } = this
+        if (this.deathTimer) {
+            if (time - this.deathTimer > 100) this.remove()
+            return
+        }
+        if (type == 'pin') return
         let dragged = mouse.draggedBall == this && !connections.length
         let force = this.force
         force.x = 0
@@ -539,15 +551,15 @@ class Ball {
 
                     }
 
-                    if (other instanceof Ball && !this.awake && other.connections.length && other.awake && norm(x, y, other.x, other.y) < sq(awakeRadius) && random()<0.001) {
+                    if (other instanceof Ball && !this.awake && other.connections.length && other.awake && norm(x, y, other.x, other.y) < sq(awakeRadius) && random() < 0.001) {
                         this.awake = true
                         floatingText('!', x + randint(-40, 20), y + randint(15, 25), 30, 2)
-                        force.x += 120*(other.x-x)/mass
-                        force.y += 20000/mass
+                        force.x += 120 * (other.x - x) / mass
+                        force.y += 20000 / mass
                     }
-                    if (other instanceof Ball && !structureMove.active && !connections.length && this.awake && this.onGround>10 && other.connections.length && norm(x, y, other.x, other.y) < sq(awakeRadius) && random()<0.001) {
-                        force.x += 120*(other.x-x)/mass
-                        force.y += 20000/mass
+                    if (other instanceof Ball && !structureMove.active && !connections.length && this.awake && this.onGround > 10 && other.connections.length && norm(x, y, other.x, other.y) < sq(awakeRadius) && random() < 0.001) {
+                        force.x += 120 * (other.x - x) / mass
+                        force.y += 20000 / mass
                         this.onGround = 0
                     }
 
@@ -572,6 +584,12 @@ class Ball {
                         force.y += fnet * ny
                         onGround = true
                     }
+                    if (other instanceof Saw) {
+                        if (norm(x, y, other.x, other.y) < sq(other.size + size) && !['steel'].includes(this.type)) {
+                            this.deathTimer = time
+                            return
+                        }
+                    }
                 }
             }
         }
@@ -583,7 +601,7 @@ class Ball {
             let dy = y - other.y
             let distance = dist(x, y, other.x, other.y)
             let stretch = connection.length - distance
-            if (stretch/connection.strength>50) {
+            if (stretch / connection.strength > 50) {
                 connection.remove();
                 continue
             }
@@ -663,7 +681,7 @@ class Ball {
 
 
         this.force = force
-        this.onGround = onGround?this.onGround+1:0
+        this.onGround = onGround ? this.onGround + 1 : 0
     }
     escapeWallPath(x, y) {
         let { size } = this
@@ -708,10 +726,12 @@ class Ball {
         return insideAny(x, y) ? null : { x, y }
     }
     move() { // Ball.move
-        let { x, y, vx, vy, size, mass, force, connections, structureMove, surfaceStick, lastSleepText, awake } = this
+        let { x, y, vx, vy, size, mass, force, connections, structureMove, surfaceStick, lastSleepText, awake, type } = this
 
-        if (!awake && time>lastSleepText+1000) {
-            this.lastSleepText = time + randint(-500,0)
+        if (this.deathTimer || type == 'pin') return
+
+        if (!awake && time > lastSleepText + 1000) {
+            this.lastSleepText = time + randint(-500, 0)
         }
         if (time > this.lastSleepText + 500 && !awake) {
             this.lastSleepText = time
@@ -839,37 +859,66 @@ class Ball {
         this.vy = vy
     }
     draw() { // ball.draw
-        const { x, y, size, type } = this
+        const { x, y, size, type, deathTimer } = this
         let { left, right, up, down } = screen
         if (x + size < left || x - size > right || y - size > up || y + size < down) return
 
         save()
         scroll()
         beginPath()
+        translate(x, y)
+        if (deathTimer) {
+            globalAlpha = 1 - (time - deathTimer) / 100
+            scale(1 + (time - deathTimer) / 200, 1 + (time - deathTimer) / 200)
+        }
         if (type == 'black') {
-            arc(x, y, size, 0, 2 * pi);
+            arc(0, 0, size, 0, 2 * pi);
             fillStyle = "#111"
             fill()
         }
         if (type == 'white') {
-            arc(x, y, size, 0, 2 * pi);
+            arc(0, 0, size, 0, 2 * pi);
             fillStyle = '#eee'
             fill();
             beginPath()
-            arc(x, y, size * 0.8, 0, 2 * pi);
+            arc(0, 0, size * 0.8, 0, 2 * pi);
             fillStyle = '#fff'
             fill();
         }
         if (type == 'green') {
-            arc(x, y, size, 0, 2 * pi);
+            arc(0, 0, size, 0, 2 * pi);
             fillStyle = '#00990f'
             fill();
             beginPath()
-            arc(x, y, size * 0.8, 0, 2 * pi);
+            arc(0, 0, size * 0.8, 0, 2 * pi);
             fillStyle = '#01a011'
             fill();
         }
-
+        if (type == 'steel') {
+            arc(0, 0, size, 0, 2 * pi);
+            fillStyle = '#425470'
+            fill();
+            beginPath()
+            arc(0, 0, size * 0.8, 0, 2 * pi);
+            fillStyle = '#485b7a'
+            fill();
+        }
+        if (type == 'pin') {
+            arc(0, 0, size, 0, 2 * pi);
+            fillStyle = '#242424'
+            fill();
+            beginPath()
+            arc(0, 0, size * 0.8, 0, 2 * pi);
+            fillStyle = '#2e2e2e'
+            fill();
+            moveTo(0, size / 2)
+            lineTo(0, -size / 2)
+            moveTo(size / 2, 0)
+            lineTo(-size / 2, 0)
+            strokeStyle = '#111'
+            lineWidth = size / 5
+            stroke()
+        }
         restore()
     }
 }
@@ -1014,11 +1063,16 @@ class Connection {
     exists() {
         return connections.includes(this)
     }
-    draw() {
+    draw() { // connection.draw
         let { a, b, type } = this
         save()
         scroll()
         lineWidth = 10
+        let deathTimer = a.deathTimer || b.deathTimer
+        if (deathTimer) {
+            globalAlpha = 1 - (time - deathTimer) / 100
+            lineWidth = 10 * (1 + (time - deathTimer) / 200)
+        }
         if (type == 'black') {
             strokeStyle = '#333'
         }
@@ -1027,6 +1081,9 @@ class Connection {
         }
         if (type == 'green') {
             strokeStyle = '#029f12'
+        }
+        if (type == 'steel') {
+            strokeStyle = '#485b7a'
         }
         beginPath()
         moveTo(a.x, a.y)
@@ -1142,6 +1199,9 @@ class Surface {
             y1 = 200 + sin(spinval) * 200
             y2 = 200 - sin(spinval) * 200
         }
+        if (id.includes('rotate')) {
+            
+        }
 
         this.vx1 = (x1 - this.x1) / dt
         this.vy1 = (y1 - this.y1) / dt
@@ -1165,6 +1225,99 @@ class Surface {
         stroke()
         restore()
     }
+}
+
+let saws = []
+
+class Saw {
+    constructor(x, y, size, id = 'basic') {
+        this.x = x
+        this.y = y
+        this.size = size
+        this.id = id
+        this.bound = { left: 0, right: 0, up: 0, down: 0 }
+        this.lastBound = { left: 0, right: 0, up: 0, down: 0 }
+        this.tempBound = { left: 0, right: 0, up: 0, down: 0 }
+    }
+    addBoundingBox() { // Ball.addBoundingBox
+        const { x, y, size, bound, lastBound, connections } = this
+        transferBound(this.boundsAt(x, y), bound)
+        let { left, right, up, down } = bound
+        let { left: left1, right: right1, up: up1, down: down1 } = lastBound
+        if (left == left1 && right == right1 && up == up1 && down == down1 && mouse.draggedBall != this) return
+        this.removeBoundingBox()
+        if (mouse.draggedBall == this && !connections.length) {
+            lastBound.left = left
+            lastBound.right = left
+            lastBound.up = down
+            lastBound.down = down
+            return
+        }
+        for (let i = left; i < right; i++) {
+            for (let j = down; j < up; j++) {
+                if (!boundingBoxes[j]) boundingBoxes[j] = {}
+                if (!boundingBoxes[j][i]) boundingBoxes[j][i] = new Set()
+                boundingBoxes[j][i].add(this)
+            }
+        }
+        transferBound(bound, lastBound)
+    }
+    boundsAt(x, y) { // Ball.boundsAt
+        let { tempBound: bound, size } = this
+        bound.left = floor((x - size) / boundingBoxSize)
+        bound.right = floor((x + size) / boundingBoxSize) + 1
+        bound.up = floor((y + size) / boundingBoxSize) + 1
+        bound.down = floor((y - size) / boundingBoxSize)
+        return bound
+    }
+    removeBoundingBox() { // Ball.removeBoundingBox
+        let { left: left1, right: right1, up: up1, down: down1 } = this.lastBound
+        for (let i = left1; i < right1; i++) {
+            for (let j = down1; j < up1; j++) {
+                if (!boundingBoxes[j]?.[i]) continue
+                boundingBoxes[j][i].delete(this)
+                let row = boundingBoxes[j]
+                let cell = row?.[i]
+                if (!cell) continue
+                if (cell.size === 0) {
+                    delete row[i]
+
+                    let rowEmpty = true
+                    for (let key in row) {
+                        rowEmpty = false
+                        break
+                    }
+                    if (rowEmpty) {
+                        delete boundingBoxes[j]
+                    }
+                }
+            }
+        }
+    }
+    tick() {
+
+    }
+    draw() {
+        let { x, y, size, id } = this
+        save()
+        scroll()
+        beginPath()
+        translate(x, y)
+        scale(size, size)
+        rotate(-ticks / 500)
+        arc(0, 0, 0.7, 0, 2 * pi)
+        for (let i = 0; i < 2 * pi; i += pi / 15) {
+            moveTo(0, 0)
+            lineTo(cos(i), sin(i))
+            lineTo(-sin(i) * 0.5, cos(i) * 0.5)
+        }
+        fillStyle = '#222'
+        fill()
+        restore()
+    }
+}
+function saw(...args) {
+    saws.push(new Saw(...args))
 }
 
 
@@ -1945,6 +2098,9 @@ class CompleteScreen {
         if (elapsed > 2200) {
             texts.time += (500 - texts.time) / 10
         }
+        this.targetButtons.balls.x = canvas.width / 2 + 300
+        this.targetButtons.moves.x = canvas.width / 2 + 300
+        this.targetButtons.time.x = canvas.width / 2 + 300
         this.restartButton.shown = elapsed > 2800
         this.restartButton.tick()
         this.updateTargetButtons()
@@ -1960,6 +2116,7 @@ class CompleteScreen {
         fillStyle = `rgba(100,100,100,${min(0.4, (time - start) / 1000)})`
         fillRect(0, 0, canvas.width, canvas.height)
         let offset = canvas.width / 2
+        textAlign = 'left'
         text("Balls: " + levelStats.collectedBalls, offset, texts.balls, 50)
         text("Moves: " + levelStats.moves, offset, texts.moves, 50)
         text("Time: " + formatTime(levelStats.completionTime - levelStats.startTime), offset, texts.time, 50)
@@ -2094,8 +2251,10 @@ let gameState = 'menu'
 
 let levelInfo = {
     1: [4, 12, 3, 3],
-    2: [8, 14, 18, 33],
-    3: [25, 52, 10, 24]
+    2: [5, 14, 18, 33],
+    3: [25, 52, 10, 24],
+    4: [20, 49, 15, 33],
+    5: [8, 29, 15, 33],
 }
 let levelChallenges = (_ => {
     try {
@@ -2137,7 +2296,8 @@ function setupLevel(level) {
     if (level == 1) {
         createSquare(0, 20)
         wall('sticky1', -700, -500, -700, -300, -500, -150, -300, -50, -100, 0, 200, 0, 400, -50, 500, -100, 600, -150, 700, -150, 800, -100, 900, -75, 1000, -50, 1000, -500)
-        wall('transparent', -700, -500, 1000, -500, 1000, 3000, -700, 3000)
+        surfaces.push(new Surface(-700, -500, -700, 1000, 'transparent'))
+        surfaces.push(new Surface(1000, -500, 1000, 1000, 'transparent'))
         for (let i = 0; i < 10; i++) {
             ball(randfloat(0, 100), randfloat(20, 120), 'black')
         }
@@ -2162,7 +2322,8 @@ function setupLevel(level) {
     }
     if (level == 2) {
         createSquare(50, 20)
-        wall('sticky2', -500, 0, 200, 0, 250, -25, 275, -50, 275, -75, 0, -1000, -500, -1000)
+        wall('basic', -500, 0, 200, 0, 250, -25, 275, -50, 275, -75, 0, -1000, -500, -1000)
+        surfaces[0].sticky = 90
         wall('sticky2', 700, -300, 1500, -300, 1500, -1000)
         surfaces.push(new Surface(-500, -1000, -500, 2000, 'transparent'))
         surfaces.push(new Surface(1500, -1000, 1500, 2000, 'transparent'))
@@ -2172,8 +2333,8 @@ function setupLevel(level) {
         for (let i = 0; i < 5; i++) {
             ball(randfloat(-450, 0), randfloat(50, 100), 'black')
         }
-        for (let i = 0; i < 10; i++) {
-            ball(900 + 40 * i, -280, 'black', false)
+        for (let i = 0; i < 12; i++) {
+            ball(800 + 40 * i, -280, 'black', false)
         }
         pipe = new Pipe('basic', 1200, 100, 1200, 400, 1350, 400, 1350, 2000)
         scrollLimits = {
@@ -2191,7 +2352,7 @@ function setupLevel(level) {
     if (level == 3) {
         wall('sticky2', -100, 0, -250, 0, -250, -50, -100, -50)
         wall('sticky2', 100, 0, 250, 0, 250, -50, 100, -50)
-        wall('basic', -700,-400,-250,-500,-100,-600,100,-600,250,-500,700,-400,700,-1000,-700,-1000)
+        wall('basic', -700, -400, -250, -500, -100, -600, 100, -600, 250, -500, 700, -400, 700, -1000, -700, -1000)
         surfaces.push(new Surface(-700, -1000, -700, 2000, 'transparent'))
         surfaces.push(new Surface(700, -1000, 700, 2000, 'transparent'))
         let a = ball(-120, 20, 'white')
@@ -2204,14 +2365,14 @@ function setupLevel(level) {
         for (let i = 0; i < 12; i++) {
             let q = ball(0, 0, 'white')
             q.structureMove.active = true
-            let choice = [c1,c2,c3][randint(0,3)]
+            let choice = [c1, c2, c3][randint(0, 3)]
             q.structureMove.currentConnection = choice
-            q.structureMove.previousNode = random()>0.5?choice.a:choice.b
+            q.structureMove.previousNode = random() > 0.5 ? choice.a : choice.b
             q.structureMove.t = random()
         }
-        for (let i = 0;i<10;i++) {
-            for (let j = 0;j<5;j++) {
-                ball(-100+30*i,-400-j*30,'white',false)
+        for (let i = 0; i < 10; i++) {
+            for (let j = 0; j < 5; j++) {
+                ball(-100 + 30 * i, -400 - j * 30, 'white', false)
             }
         }
         pipe = new Pipe('basic', 0, 400, 0, 1000)
@@ -2227,11 +2388,74 @@ function setupLevel(level) {
         scrolly = -50
         zoom = 1.5
     }
+    if (level == 4) {
+        createSquare(20, 20)
+        wall('sticky2', 0, 0, 400, 0, 500, -50, 600, 0, 675, 100, 600, 200, -150, 300, -175, 350, -150, 400, 1000, 400, 1000, -500, 0, -200)
+        saw(-125, 320, 75)
+        for (let i = 0; i < 20; i++) {
+            ball(randint(20, 120), randint(20, 120))
+        }
+        for (let [x, y] of [[225, 15], [581, 8], [499, -32], [525, 10], [257, 15], [403, 39], [472, -18], [497, 26], [470, 11], [352, 15], [442, 26], [484, 85], [415, 9], [444, -4], [498, -3], [553, -5], [383, 15], [289, 15], [320, 15], [526, -19], [429, 55], [470, 42], [552, 24], [336, 43], [607, 36], [578, 39], [626, 61], [525, 41], [457, 70], [497, 57], [552, 56], [525, 72], [595, 65], [568, 82]]) {
+            ball(x, y + 1)
+        }
+        for (let i = -100; i < 400; i += 40) {
+            ball(i, 416, 'black', false)
+        }
+        pipe = new Pipe('basic', 300, 600, 300, 1000)
+        scrollLimits = {
+            zoomMin: 1.5,
+            zoomMax: 2,
+            left: -700,
+            right: 800,
+            up: 800,
+            down: -300
+        }
+        scrollx = 300
+        scrolly = -50
+        zoom = 1.5
+    }
+    if (level == 5) {
+        let c = ball(0, 0, 'pin')
+        let r = 200
+        let p = null
+        for (let i = 0; i < 2 * pi; i += pi / 5) {
+            let a = ball(r * cos(i), r * sin(i), 'steel')
+            connect(a, c)
+            if (p) connect(a, p)
+            p = a
+        }
+        connect(balls[1], p)
+        for (let i = 0; i < 30; i++) {
+            let q = ball(0, 0, 'green')
+            q.structureMove.active = true
+            let choice = randchoice(connections)
+            q.structureMove.currentConnection = choice
+            q.structureMove.previousNode = random() > 0.5 ? choice.a : choice.b
+            q.structureMove.t = random()
+        }
+        pipe = new Pipe('basic', 0, 700, 0, 2000)
+        scrollLimits = {
+            zoomMin: 1.5,
+            zoomMax: 2,
+            left: -1000,
+            right: 1000,
+            up: 1000,
+            down: -800
+        }
+        scrollx = 350
+        scrolly = -140
+        zoom = 1.5
+    }
+    if (level == 6) {
+        for(let i  = 0;i<8;i++) {
+            surfaces.push(new Surface(0,0,0,0,'rotate'+i))
+        }
+    }
     clampScroll()
     updateScreen()
 }
 
-let level = 2
+let level = 6
 
 resize()
 setupLevel(level)
