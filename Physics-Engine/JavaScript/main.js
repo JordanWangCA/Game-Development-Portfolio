@@ -108,6 +108,19 @@ function clampScroll() {
     if (topleft.y > scrollLimits.up) scrolly = scrollLimits.up - canvas.height / 2
     if (bottomright.y < scrollLimits.down) scrolly = scrollLimits.down + canvas.height / zoom - canvas.height / 2
 }
+function clampedScrollAtZoom(x, y, atZoom) {
+    let minx = scrollLimits.left + canvas.width / 2
+    let maxx = scrollLimits.right + canvas.width / 2 - canvas.width / atZoom
+    let miny = scrollLimits.down + canvas.height / atZoom - canvas.height / 2
+    let maxy = scrollLimits.up - canvas.height / 2
+
+    if (minx > maxx) x = (minx + maxx) / 2
+    else x = clamp(x, minx, maxx)
+    if (miny > maxy) y = (miny + maxy) / 2
+    else y = clamp(y, miny, maxy)
+
+    return { x, y }
+}
 let pointProjSegmentReturn = { x: 0, y: 0, t: 0 }
 function pointProjSegment(x, y, x1, y1, x2, y2) {
     let t = ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / norm(x1, y1, x2, y2)
@@ -150,12 +163,25 @@ function updateScreen() {
 }
 function text(text, x, y, size) {
     beginPath()
-    font = `Bold ${size}px Ubuntu, sans-serif`
-    fillStyle = '#000'
-    strokeStyle = '#fff'
-    lineWidth = size / 60
+    font = `700 ${size}px Ubuntu, sans-serif`
+    fillStyle = '#fff'
+    strokeStyle = '#000'
+    lineWidth = size / 25
     fillText(text, x, y)
     strokeText(text, x, y)
+}
+
+function formatTime(ms) {
+    let total = Math.floor(ms / 1000)
+    let seconds = total % 60
+    let minutes = Math.floor(total / 60) % 60
+    let hours = Math.floor(total / 3600)
+
+    if (hours > 0) {
+        return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+    }
+
+    return `${minutes}:${String(seconds).padStart(2, "0")}`
 }
 
 let fpsLimit = 60
@@ -166,20 +192,7 @@ let simulationSpeed = 0
 let ticksThisSecond = 0
 let ticks = 0
 
-function animationFrame() { // raf
-    save()
-    resetTransform();
-    fillStyle = '#999'
-    fillRect(0, 0, canvas.width, canvas.height);
-    restore()
-    if ((mouse[1] || mouse[0] && !mouse.draggedBall && !mouse.draggedBall) && gameState == 'active') {
-        scrollx -= (mouse.sx - mouse.last.x) / zoom
-        scrolly += (mouse.sy - mouse.last.y) / zoom
-        clampScroll()
-        updateScreen()
-    }
-    while (nextFrame < time) nextFrame += 1000 / fpsLimit
-    mouse.tick()
+function gameAnimationFrame() {
     continueBtn.tick()
     for (let i = 0; i < ticksPerSecond / fpsLimit; i++) {
         ticks++
@@ -200,27 +213,47 @@ function animationFrame() { // raf
     mouse.drawConnections()
     iterRun(balls, 'draw')
     continueBtn.draw()
-    if (gameState == 'completed') {
-        completeScreen.tick()
-        completeScreen.draw()
-    }
-    mouse.draw()
+    menuBtn.tick()
+    menuBtn.draw()
     resetTransform()
     save()
     textAlign = 'right'
     text(floor(simulationSpeed * 100) + "%", canvas.width, canvas.height - 17, 30)
     textAlign = 'left'
     text("Collected: " + levelStats.collectedBalls + "/" + levelStats.minBalls, 0, canvas.height - 17, 45)
-    mouse.updateLast()
-
     restore()
+    if (gameState == 'completed' && completeScreen) {
+        completeScreen.tick()
+        completeScreen && completeScreen.draw()
+    }
+}
+
+function animationFrame() { // raf
+    save()
+    resetTransform();
+    fillStyle = '#999'
+    fillRect(0, 0, canvas.width, canvas.height);
+    restore()
+    if ((mouse[1] || mouse[0] && !mouse.draggedBall && !mouse.draggedBall) && gameState == 'active') {
+        scrollx -= (mouse.sx - mouse.last.x) / zoom
+        scrolly += (mouse.sy - mouse.last.y) / zoom
+        clampScroll()
+        updateScreen()
+    }
+    while (nextFrame < time) nextFrame += 1000 / fpsLimit
+    mouse.tick()
+    if (gameState == 'active' || gameState == 'completed') {
+        gameAnimationFrame()
+    }
+    mouse.draw()
+    mouse.updateLast()
     if (time < nextFrame) {
         setTimeout(animationFrame, nextFrame - time)
     } else {
         requestAnimationFrame(animationFrame)
     }
 }
-requestAnimationFrame(animationFrame)
+document.fonts.ready.then(() => requestAnimationFrame(animationFrame))
 setInterval(_ => {
     simulationSpeed = ticksThisSecond / ticksPerSecond
     ticksThisSecond = 0
@@ -1168,48 +1201,6 @@ function wall(id, ...path) {
 
 let surfaces = []
 
-let gameState = 'menu'
-
-let levelInfo = { 1: [4, 12, 3, 3] }
-
-function setupLevel(level) {
-    gameState = 'active'
-    let stats = levelInfo[level] ?? [0, 0, 0, 0]
-    levelStats = {
-        collectedBalls: 0,
-        moves: 0,
-        startTime: time,
-        minBalls: stats[0],
-        targetBalls: stats[1],
-        targetMoves: stats[2],
-        targetTime: stats[3],
-    }
-    if (level == 1) {
-        createSquare(0, 100)
-        wall('basic', -700, -500, -700, -300, -500, -150, -300, -50, -100, 0, 200, 0, 400, -50, 500, -100, 600, -150, 700, -150, 800, -100, 900, -75, 1000, -50, 1000, -500)
-        wall('transparent', -700, -500, 1000, -500, 1000, 3000, -700, 3000)
-        for (let i = 0; i < 10; i++) {
-            ball(randfloat(0, 100), randfloat(100, 200), 'black')
-        }
-        for (let i = 0; i < 2; i++) {
-            ball(randfloat(-600, 0), randfloat(500, 900), 'black')
-        }
-        for (let i = 0; i < 3; i++) {
-            ball(randfloat(100, 900), randfloat(500, 900), 'black')
-        }
-        pipe = new Pipe('basic', 50, 400, 50, 600, -75, 600, -75, 750, 100, 750, 100, 1200)
-        scrollLimits = {
-            zoomMin: 2,
-            zoomMax: 3,
-            left: -700,
-            right: 1000,
-            up: 1000,
-            down: -500
-        }
-    }
-}
-setupLevel(1)
-
 class Mouse {
     constructor() {
         this.sx = 0
@@ -1352,9 +1343,9 @@ class Mouse {
                     draggedBall.vy = clamp(vy * power, -maxThrowSpeed, maxThrowSpeed)
                 }
                 if (norm(draggedBall.vx, draggedBall.vy) < 50) {
-                    levelStats.moves++
                     draggedBall.vx = 0
                     draggedBall.vy = 0
+                    if (connections.length) levelStats.moves++
                     if (connections.lineConnection) {
                         connect(connections[0], connections[1], draggedBall)
                         draggedBall.remove()
@@ -1475,7 +1466,14 @@ class Mouse {
 }
 let mouse = new Mouse()
 
-let buttonInfo = { continue: { x: canvas.width - 325, y: -100, width: 300, height: 75 } }
+let buttonInfo = {
+    continue: { x: canvas.width - 325, y: -100, width: 300, height: 75 },
+    ballsTarget: { x: 1150, y: 0, width: 40, height: 40 },
+    movesTarget: { x: 1150, y: 0, width: 40, height: 40 },
+    timeTarget: { x: 1150, y: 0, width: 40, height: 40 },
+    restart: { x: canvas.width - 115, y: -100, width: 100, height: 100 },
+    menu: { x: 15, y: 15, width: 75, height: 75 }
+}
 class Button {
     constructor(id) {
         this.id = id
@@ -1487,7 +1485,7 @@ class Button {
         this.hovered = false
         this.mouseDown = false
     }
-    tick() {
+    tick() { // button.tick
         let { id, x, y, width, height } = this
         if (mouse.sx > x && mouse.sx < x + width && mouse.sy > y && mouse.sy < y + height) {
             this.hovered = true
@@ -1507,6 +1505,7 @@ class Button {
         if (id == 'continue') {
             let targety = -height - 25
             if (levelStats.collectedBalls >= levelStats.minBalls && gameState == 'active') {
+                if (!levelStats.completionTime) levelStats.completionTime = time
                 targety = 25
             }
             this.x = canvas.width - width - 25
@@ -1514,15 +1513,41 @@ class Button {
             if (abs(this.y - targety) < 3) this.y = targety
             this.targetexpand = this.hovered ? 1.1 : 1
         }
+        if (id.includes('Target')) {
+            this.targetAlpha = this.hovered ? 1 : 0
+        }
+        if (id == 'restart') {
+            let targety = this.shown ? 25 : -height - 25
+            this.x = canvas.width - width - 25
+            this.y += (targety - y) / 8
+            if (abs(this.y - targety) < 3) this.y = targety
+            this.targetcolor = this.hovered ? 1 : 0
+            this.color = this.color || 0
+            this.color += (this.targetcolor - this.color) / 5
+        }
     }
-    onclick() {
+    onclick() { // button.onclick
         let { id } = this
         if (id == 'continue') {
             gameState = 'completed'
             completeScreen = new CompleteScreen()
+            let completionTime = levelStats.completionTime - levelStats.startTime
+            let challenges = levelChallenges[level] || {}
+            challenges.balls = max(challenges.balls || 0, levelStats.collectedBalls)
+            challenges.moves = challenges.moves == null ? levelStats.moves : min(challenges.moves, levelStats.moves)
+            challenges.time = challenges.time == null ? completionTime : min(challenges.time, completionTime)
+            levelChallenges[level] = challenges
+            localStorage.levelChallenges = JSON.stringify(levelChallenges)
+        }
+        if (id == 'restart') {
+            setupLevel(level)
+        }
+        if (id == 'menu') {
+            if (gameState != 'active') return
+            this.expand = !this.expand
         }
     }
-    draw() {
+    draw() { // button.draw
         let { id, x, y, width, height, targetexpand } = this
         save()
         if (id == 'continue') {
@@ -1541,37 +1566,278 @@ class Button {
             textBaseline = 'middle'
             text('Continue', x + width / 2, y + height / 2, height * 0.6 * e)
         }
+        if (id.includes('Target')) {
+            let radius = 10
+            beginPath()
+            roundRect(x, y, width, height, radius)
+            strokeStyle = '#000'
+            lineWidth = 10
+            stroke()
+            beginPath()
+            roundRect(x, y, width, height, radius)
+            strokeStyle = '#fff'
+            lineWidth = 5
+            stroke()
+            if (this.completed) {
+                let poleGradient = createLinearGradient(x + 20, y + height - 6, x + 26, y - 28)
+                poleGradient.addColorStop(0, 'rgba(70,45,20,0)')
+                poleGradient.addColorStop(0.3, 'rgba(70,45,20,0.65)')
+                poleGradient.addColorStop(1, 'rgba(70,45,20,1)')
+
+                beginPath()
+                moveTo(x + 20, y + height - 6)
+                lineTo(x + 26, y - 28)
+                strokeStyle = poleGradient
+                lineWidth = 5
+                lineCap = 'round'
+                stroke()
+
+                let flagGradient = createLinearGradient(x + 26, y - 28, x + 65, y - 13)
+                flagGradient.addColorStop(0, '#8b0000')
+                flagGradient.addColorStop(1, '#e22')
+
+                beginPath()
+                moveTo(x + 26, y - 28)
+                lineTo(x + 65, y - 13)
+                lineTo(x + 23.5, y - 2)
+                closePath()
+                fillStyle = flagGradient
+                fill()
+            }
+            this.alpha = this.alpha || 0
+            this.alpha += (this.targetAlpha - this.alpha) / 5
+            globalAlpha = this.alpha
+            fillStyle = 'rgba(100,100,100,0.5)'
+            fillRect(x + 80, y - 39, 300, 100)
+            if (id == 'ballsTarget') {
+                text('The amout of balls you collected', x + 90, y - 20, 16)
+                text('Challenge: ' + levelStats.targetBalls + " balls or more", x + 90, y + 30, 16)
+                text('Best: ' + levelChallenges[level].balls + " balls", x + 90, y + 50, 16)
+            } else if (id == 'movesTarget') {
+                text('The amout of moves you used to', x + 90, y - 20, 16)
+                text('complete the level', x + 90, y, 16)
+                text('Challenge: ' + levelStats.targetMoves + " moves or less", x + 90, y + 30, 16)
+                text('Best: ' + levelChallenges[level].moves + " moves", x + 90, y + 50, 16)
+            } else if (id == 'timeTarget') {
+                text('The amout of time you used to', x + 90, y - 20, 16)
+                text('complete the level', x + 90, y, 16)
+                text('Challenge: ' + levelStats.targetTime + " seconds or less", x + 90, y + 30, 16)
+                text('Best: ' + floor(levelChallenges[level].time / 1000) + " seconds", x + 90, y + 50, 16)
+            }
+
+        }
+        if (id == 'restart') {
+            let arrowColor = `rgb(${round(226 * (this.color || 0))},${round(34 * (this.color || 0))},${round(34 * (this.color || 0))})`
+            let drawTip = (color, p) => {
+                beginPath()
+                moveTo(x + p[0], y + p[1])
+                lineTo(x + p[2], y + p[3])
+                lineTo(x + p[4], y + p[5])
+                closePath()
+                fillStyle = color
+                fill()
+            }
+            lineCap = 'round'
+            lineJoin = 'round'
+            beginPath()
+            arc(x + 50, y + 50, 28, 0.85 * pi, -0.85 * pi, true)
+            strokeStyle = '#000'
+            lineWidth = 16
+            stroke()
+            drawTip('#000', [11.9, 49.6, 12.9, 21.3, 40.1, 50.6])
+            beginPath()
+            arc(x + 50, y + 50, 28, 0.85 * pi, -0.85 * pi, true)
+            strokeStyle = arrowColor
+            lineWidth = 9
+            stroke()
+            drawTip(arrowColor, [14.8, 46.8, 15.5, 27, 34.6, 47.5])
+        }
+        if (id == 'menu') {
+            beginPath()
+            fillStyle = '#000'
+            strokeStyle = '#555'
+            lineWidth = 10
+            if (!this.heightDisplay) this.heightDisplay = height
+            let targetHeight = this.expand ? height * 4 : height
+            this.heightDisplay += (targetHeight - this.heightDisplay) / 10
+            roundRect(x, y, width, this.heightDisplay, 10)
+            stroke()
+            fill()
+            beginPath()
+            lineWidth = 10
+            moveTo(x + width / 6, y + width / 4)
+            lineTo(x + width * 5 / 6, y + width / 4)
+            moveTo(x + width / 6, y + width / 2)
+            lineTo(x + width * 5 / 6, y + width / 2)
+            moveTo(x + width / 6, y + width * 3 / 4)
+            lineTo(x + width * 5 / 6, y + width * 3 / 4)
+            stroke()
+        }
         restore()
     }
 }
 let continueBtn = new Button('continue')
+let menuBtn = new Button('menu')
 
 class CompleteScreen {
     constructor() {
         this.start = time
+        this.texts = { balls: canvas.height + 200, moves: canvas.height + 200, time: canvas.height + 200 }
+        this.targetButtons = {
+            balls: new Button('ballsTarget'),
+            moves: new Button('movesTarget'),
+            time: new Button('timeTarget')
+        }
+        this.restartButton = new Button('restart')
+        this.updateTargetButtons()
+    }
+    updateTargetButtons() {
+        let { texts, targetButtons } = this
+        let challenges = levelChallenges[level] || {}
+        targetButtons.balls.y = texts.balls - targetButtons.balls.height + 4
+        targetButtons.moves.y = texts.moves - targetButtons.moves.height + 4
+        targetButtons.time.y = texts.time - targetButtons.time.height + 4
+        targetButtons.balls.completed = levelStats.targetBalls && challenges.balls >= levelStats.targetBalls
+        targetButtons.moves.completed = levelStats.targetMoves && challenges.moves <= levelStats.targetMoves
+        targetButtons.time.completed = levelStats.targetTime && challenges.time < (levelStats.targetTime + 1) * 1000
     }
     tick() {
-        let o = screenToWorld(canvas.width/2, canvas.height/2)
-        zoom+=(targetZoom-zoom)/30
-        let n = screenToWorld(canvas.width/2, canvas.height/2)
+        let { start, texts } = this
+        let levelWidth = scrollLimits.right - scrollLimits.left
+        let levelHeight = scrollLimits.up - scrollLimits.down
+        let targetZoom = max(canvas.width / levelWidth, canvas.height / levelHeight)
+        let o = screenToWorld(canvas.width / 2, canvas.height / 2)
+        let finalScroll = clampedScrollAtZoom(
+            o.x + canvas.width / 2 - canvas.width / (2 * targetZoom),
+            o.y - canvas.height / 2 + canvas.height / (2 * targetZoom),
+            targetZoom
+        )
+        let targetCenter = {
+            x: finalScroll.x - canvas.width / 2 + canvas.width / (2 * targetZoom),
+            y: finalScroll.y + canvas.height / 2 - canvas.height / (2 * targetZoom)
+        }
+        zoom += (targetZoom - zoom) / 30
+        let n = screenToWorld(canvas.width / 2, canvas.height / 2)
         scrollx -= n.x - o.x
         scrolly -= n.y - o.y
+        let targetScroll = {
+            x: targetCenter.x + canvas.width / 2 - canvas.width / (2 * zoom),
+            y: targetCenter.y - canvas.height / 2 + canvas.height / (2 * zoom)
+        }
+        scrollx += (targetScroll.x - scrollx) / 30
+        scrolly += (targetScroll.y - scrolly) / 30
         clampScroll()
         updateScreen()
+        let elapsed = time - start
+        if (elapsed > 1000) {
+            texts.balls += (300 - texts.balls) / 10
+        }
+        if (elapsed > 1600) {
+            texts.moves += (400 - texts.moves) / 10
+        }
+        if (elapsed > 2200) {
+            texts.time += (500 - texts.time) / 10
+        }
+        this.restartButton.shown = elapsed > 2800
+        this.restartButton.tick()
+        this.updateTargetButtons()
+        for (let button of Object.values(this.targetButtons)) {
+            button.tick()
+        }
+
     }
     draw() {
-        let { start } = this
+        let { start, texts } = this
         save()
         beginPath()
         fillStyle = `rgba(100,100,100,${min(0.4, (time - start) / 1000)})`
         fillRect(0, 0, canvas.width, canvas.height)
+        let offset = canvas.width / 2
+        text("Balls: " + levelStats.collectedBalls, offset, texts.balls, 50)
+        text("Moves: " + levelStats.moves, offset, texts.moves, 50)
+        text("Time: " + formatTime(levelStats.completionTime - levelStats.startTime), offset, texts.time, 50)
+        for (let button of Object.values(this.targetButtons)) {
+            button.draw()
+        }
+        this.restartButton.draw()
         restore()
     }
 }
 let completeScreen = null
 
+let gameState = 'menu'
+
+let levelInfo = { 1: [4, 12, 3, 3] }
+let levelChallenges = (_ => {
+    try {
+        return JSON.parse(localStorage.levelChallenges || '{}')
+    } catch {
+        return {}
+    }
+})()
+
+
+function setupLevel(level) {
+    boundingBoxes = {}
+    balls = []
+    connections = []
+    triangles = []
+    walls = []
+    surfaces = []
+    pipe = null
+    seenId = 0
+    completeScreen = null
+    ticks = 0
+    ticksThisSecond = 0
+    simulationSpeed = 0
+    nextFrame = time
+    //mouse = new Mouse()
+    continueBtn = new Button('continue')
+    gameState = 'active'
+    let stats = levelInfo[level] ?? [0, 0, 0, 0]
+    levelStats = {
+        collectedBalls: 0,
+        moves: 0,
+        startTime: time,
+        minBalls: stats[0],
+        targetBalls: stats[1],
+        targetMoves: stats[2],
+        targetTime: stats[3],
+    }
+    if (level == 1) {
+        createSquare(0, 20)
+        wall('basic', -700, -500, -700, -300, -500, -150, -300, -50, -100, 0, 200, 0, 400, -50, 500, -100, 600, -150, 700, -150, 800, -100, 900, -75, 1000, -50, 1000, -500)
+        wall('transparent', -700, -500, 1000, -500, 1000, 3000, -700, 3000)
+        for (let i = 0; i < 10; i++) {
+            ball(randfloat(0, 100), randfloat(20, 120), 'black')
+        }
+        for (let i = 0; i < 2; i++) {
+            ball(randfloat(-600, 0), randfloat(500, 900), 'black')
+        }
+        for (let i = 0; i < 3; i++) {
+            ball(randfloat(100, 900), randfloat(500, 900), 'black')
+        }
+        pipe = new Pipe('basic', 50, 400, 50, 600, -75, 600, -75, 750, 100, 750, 100, 1200)
+        scrollLimits = {
+            zoomMin: 2,
+            zoomMax: 3,
+            left: -700,
+            right: 1000,
+            up: 900,
+            down: -400
+        }
+        scrollx = 500
+        scrolly = -50
+        zoom = 2
+    }
+    clampScroll()
+    updateScreen()
+}
+
+let level = 1
+
 resize()
-updateScreen()
+setupLevel(level)
 document.body.style.cursor = 'none'
 addEventListener('resize', resize)
 addEventListener('mousemove', e => {
@@ -1599,6 +1865,7 @@ addEventListener('keydown', e => {
     ball(mouse.x, mouse.y, Object.keys(ballStats)[parseInt(e.key) - 1])
 })
 document.addEventListener('wheel', e => {
+    if (gameState != 'active') return
     let o = screenToWorld(mouse.sx, mouse.sy)
     if (e.deltaY > 0) {
         zoom /= 1.2
