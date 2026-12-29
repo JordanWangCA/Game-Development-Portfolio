@@ -445,199 +445,11 @@ class Wall {
 }
 
 
-class Ball {
-  int type;
-  float x, y, vx = 0, vy = 0, mass, bouncyness = 0.5, radius = 13;
-  boolean collision = false;
-  boolean tickcollision = false;
-  Wall w = new Wall(0, 0, 0, 0, 0);
-  Ball(int _type, float _x, float _y) {
-    type = _type;
-    x = _x;
-    y = _y;
-    mass = 4;
-  }
-  float move(float p, float dp, boolean vertical) {
-    float newp = p+dp;
-    if (!vertical) {
-      if (dp > 0) {
-        for (Wall w : walls) {
-          if (p+dp+radius > w.x && p+radius < w.x+w.w && y+radius > w.y && y-radius < w.y+w.h) {
-            newp = min(p+dp, w.x-radius);
-          }
-        }
-      } else {
-        for (Wall w : walls) {
-          if (p+dp-radius < w.x+w.w && p-radius > w.x && y+radius > w.y && y-radius < w.y+w.h) {
-            newp = max(p+dp, w.x+w.w+radius);
-          }
-        }
-      }
-    } else {
-      if (dp > 0) {
-        for (Wall w : walls) {
-          if (p+dp+radius > w.y && p+radius < w.y+w.h && x+radius > w.x && x-radius < w.x+w.w) {
-            newp = min(p+dp, w.y-radius);
-          }
-        }
-      } else {
-        for (Wall w : walls) {
-          if (p+dp-radius < w.y+w.h && p-radius > w.y && x+radius > w.x && x-radius < w.x+w.w) {
-            newp = max(p+dp, w.y+w.h+radius);
-          }
-        }
-      }
-    }
-    collision = false;
-    if (newp != p+dp) {
-      collision = true;
-      tickcollision = true;
-    }
-    return newp;
-  }
-  void tick() {
-    tickcollision = false;
-    float forcex = 0;
-    float forcey = 0;
-    forcey += mass*gravity;
-    vx += forcex/mass;
-    vy += forcey/mass;
-    vx *= 0.99;
-    vy *= 0.99;
-    if (abs(vx) < 1) vx *= 0.9;
-    if (abs(vx) < 0.1) vx = 0;
-    x = move(x, vx, false);
-    if (collision) {
-      vx = -vx*bouncyness;
-    }
-    y = move(y, vy, true);
-    if (collision) {
-      vy = -vy*bouncyness;
-    }
-  }
-  void render() {
-    scroll();
-    fill(0);
-    strokeWeight(0);
-    circle(x, y, radius*2);
-  }
-}
-
-
 void wall(int a, float b, float c, float d, float e) {
   walls.add(new Wall(a, b, c, d, e));
 }
 
 
-class Mouse {
-  float x, y, state;
-  float lastx, lasty;
-  Ball ballDragged = null;
-  Ball cball = null;
-  ArrayList<PVector> path = new ArrayList<PVector>();
-  Mouse() {
-    x = 0;
-    y = 0;
-    state = 1;
-  }
-  void tick() {
-    lastx = x;
-    lasty = y;
-    x = transform(mouseX, mouseY).x;
-    y = transform(mouseX, mouseY).y;
-    for (int i = 0; i< 15; i++) if (path.size()>2) path.remove(0);
-    if (path.size()<2) path.add(new PVector(x, y));
-    float pathx = path.get(path.size()-1).x;
-    float pathy = path.get(path.size()-1).y;
-    while (dist(pathx, pathy, x, y)>scale) {
-      pathx += scale*(x-pathx)/dist(pathx, pathy, x, y);
-      pathy += scale*(y-pathy)/dist(pathx, pathy, x, y);
-      path.add(new PVector(pathx, pathy));
-    }
-    path.add(new PVector(x, y));
-    while (path.size()>100) path.remove(1);
-    if (mouse.ballDragged != null) {
-      ballDragged.vx = (x-ballDragged.x);
-      ballDragged.vy = (y-ballDragged.y);
-    }
-    cball = null;
-    for (Ball b : balls) {
-      if (dist(b.x, b.y, mouse.x, mouse.y)<b.radius+20/scale) {
-        cball = b;
-        break;
-      }
-    }
-    boolean autoscroll = false;
-    if (ballDragged != null) {
-      cball = ballDragged;
-      if (!autoscroll) {
-        float scrollspeed = 10;
-        float d;
-        d = transform(150, 0).x - cball.x;
-        if (d > 0) scrollx -= scale * scrollspeed * (d/150.0);
-        d = cball.x - transform(width-150, 0).x;
-        if (d > 0) scrollx += scale * scrollspeed * (d/150.0);
-        d = transform(0, 150).y-cball.y;
-        if (d < 0) scrolly += scale * scrollspeed * (d/150.0);
-        d = cball.y-transform(0, height-150).y;
-        if (d < 0) scrolly -= scale * scrollspeed * (d/150.0);
-      }
-    }
-    if (autoscroll) {
-      float scrollspeed = 10;
-      float d;
-      d = transform(150, 0).x - x;
-      if (d > 0) scrollx -= scale * scrollspeed * (d/150.0);
-      d = x - transform(width-150, 0).x;
-      if (d > 0) scrollx += scale * scrollspeed * (d/150.0);
-      d = transform(0, 150).y-y;
-      if (d < 0) scrolly += scale * scrollspeed * (d/150.0);
-      d = y-transform(0, height-150).y;
-      if (d < 0) scrolly -= scale * scrollspeed * (d/150.0);
-    }
-  }
-  void render() {
-    scroll();
-    if (cball != null) {
-      strokeWeight(2);
-      stroke(255);
-      fill(0);
-      float d = -time/30.0;
-      float L = 40;
-      float W = 20;
-      float T = -15;
-      for (int i = 0; i < 4; i++) {
-        float angle = d + i * HALF_PI;
-        float tipX = cball.x + T * cos(angle);
-        float tipY = cball.y + T * sin(angle);
-        float baseCX = cball.x - L * cos(angle);
-        float baseCY = cball.y - L * sin(angle);
-        float bx1 = baseCX + (W/2) * cos(angle + HALF_PI);
-        float by1 = baseCY + (W/2) * sin(angle + HALF_PI);
-        float bx2 = baseCX + (W/2) * cos(angle - HALF_PI);
-        float by2 = baseCY + (W/2) * sin(angle - HALF_PI);
-        triangle(tipX, tipY, bx1, by1, bx2, by2);
-      }
-    } else if (true) {
-      float w = 5;
-      strokeWeight(w);
-      stroke(255);
-      for (int i = 0; i<path.size()-1; i++) {
-        w += 15.0/(path.size()-1.0);
-        strokeWeight(w);
-        line(path.get(i).x, path.get(i).y, path.get(i+1).x, path.get(i+1).y);
-      }
-      w = 3;
-      strokeWeight(w);
-      stroke(0);
-      for (int i = 0; i<path.size()-1; i++) {
-        w += 15.0/(path.size()-1.0);
-        strokeWeight(w);
-        line(path.get(i).x, path.get(i).y, path.get(i+1).x, path.get(i+1).y);
-      }
-    }
-  }
-}
 
 
 void scroll() {
@@ -674,57 +486,31 @@ void setup() {
   wall(1, 200, 0, 50, 500);
   //wall(1, -250, 500, 500, 50);
   balls.add(new Ball(1, 0, 300));
-  //balls.add(new Ball(1, 0, 300));
+  balls.add(new Ball(1, 50, 300));
+  balls.add(new Ball(1, 50, 400));
+  connect(balls.get(1),balls.get(0),100,0.7,0.5);
+  connect(balls.get(1),balls.get(2),100,0.7,0.5);
 }
 
 
 void draw() {
   time++;
   background(100);
-  mouse.tick();
   for (Wall w : walls) {
     w.render();
   }
   for (Ball b : balls) {
+    b.calcForces();
+  }
+  mouse.tick();
+  for (Ball b : balls) {
     b.tick();
+  }
+  for (Ball b : balls) {
+    b.renderConnections();
+  }
+  for (Ball b : balls) {
     b.render();
   }
   mouse.render();
-}
-
-
-void mousePressed() {
-  if (mouseButton == LEFT) {
-    if (mouse.cball != null) {
-      mouse.ballDragged = mouse.cball;
-    }
-  }
-}
-
-
-void mouseDragged() {
-  if (mouseButton == CENTER || mouseButton == LEFT && mouse.cball == null) {
-    scrollx += (pmouseX-mouseX)/scale;
-    scrolly += (pmouseY-mouseY)/scale;
-  }
-}
-
-
-void mouseReleased() {
-  if (mouse.ballDragged != null) {
-    mouse.ballDragged.vx = (mouse.x-mouse.lastx)/mouse.ballDragged.mass;
-    mouse.ballDragged.vy = (mouse.y-mouse.lasty)/mouse.ballDragged.mass;
-    mouse.ballDragged = null;
-  }
-}
-
-
-void mouseWheel(MouseEvent event) {
-  scale *= pow(1.1, -event.getCount());
-  if (scale < 0.1) {
-    scale = 0.1;
-  }
-  if (scale > 10) {
-    scale = 10;
-  }
 }
