@@ -56,6 +56,16 @@ let scrollx = parseFloat(localStorage.scrollx) || 0;
 let scrolly = parseFloat(localStorage.scrolly) || 0;
 let screen = { left: 0, right: 0, up: 0, down: 0 }
 let zoom = parseFloat(localStorage.zoom) || 1;
+let scrollLimits = {
+    zoomMin: 1 / 2,
+    zoomMax: 2,
+    left: -1000,
+    right: 1000,
+    up: 1000,
+    down: -1000
+}
+let zoomMin = 1 / 2
+let zoomMax = 2
 function scroll(relative = false) {
     if (relative) {
         transform(zoom, 0, 0, -zoom, -scrollx * zoom + canvas.width * zoom / 2, scrolly * zoom + canvas.height * zoom / 2);
@@ -100,7 +110,7 @@ function randfloat(...args) {
     }
 }
 function randint(...args) {
-    return floor(random(...args))
+    return floor(randfloat(...args))
 }
 function transferBound(from, to) {
     to.left = from.left
@@ -139,6 +149,12 @@ function animationFrame() {
     if (mouse[1] || mouse[0] && !mouse.closestBall && !mouse.draggedBall) {
         scrollx -= (mouse.sx - mouse.last.x) / zoom
         scrolly += (mouse.sy - mouse.last.y) / zoom
+        let topleft = screenToWorld(0, 0)
+        let bottomright = screenToWorld(canvas.width, canvas.height)
+        if (topleft.x < scrollLimits.left) scrollx = scrollLimits.left + canvas.width / 2
+        if (bottomright.x > scrollLimits.right) scrollx = scrollLimits.right + canvas.width / 2 - canvas.width / zoom
+        if (topleft.y > scrollLimits.up) scrolly = scrollLimits.up - canvas.height / 2
+        if (bottomright.y < scrollLimits.down) scrolly = scrollLimits.down + canvas.height / zoom - canvas.height / 2
         updateScreen()
     }
     while (nextFrame < time) nextFrame += 1000 / fpsLimit
@@ -149,11 +165,12 @@ function animationFrame() {
         iterRun(surfaces, 'tick')
         iterRun(balls, 'addBoundingBox')
         iterRun(surfaces, 'addBoundingBox')
+        iterRun(connections, 'addBoundingBox')
         iterRun(balls, 'calculateForces')
         iterRun(balls, 'move')
         if (time > nextFrame) { break }
     }
-    iterRun(surfaces, 'draw')
+    iterRun(walls, 'draw')
     iterRun(connections, 'draw')
     mouse.drawConnections()
     iterRun(balls, 'draw')
@@ -186,12 +203,13 @@ let ballStats = {
     'green': { size: 16, mass: 8, maxConnectionLen: 150, maxConnections: 3, minConnections: 2, detachable: true, connectionStrength: 1.5, connectionDamp: 1.5 },
 }
 class Ball {
-    constructor(x, y, type = 'black') {
+    constructor(x, y, type = 'black', awake = true) {
         this.x = x;
         this.y = y;
         this.type = type;
         this.vx = 0;
         this.vy = 0;
+        this.awake = awake
         let stats = ballStats[type] || ballStats.black
         this.size = stats.size;
         this.mass = stats.mass;
@@ -205,13 +223,42 @@ class Ball {
         this.lastBound = { left: 0, right: 0, up: 0, down: 0 }
         this.tempBound = { left: 0, right: 0, up: 0, down: 0 }
         this.connections = []
+        this.structureMove = {}
+        this.autoMove = {}
     }
-    addBoundingBox() {
-        const { x, y, size, bound, lastBound, connections } = this
+    addBoundingBox() { // Ball.addBoundingBox
+        const { x, y, size, bound, lastBound, connections, structureMove } = this
         transferBound(this.boundsAt(x, y), bound)
         let { left, right, up, down } = bound
         let { left: left1, right: right1, up: up1, down: down1 } = lastBound
         if (left == left1 && right == right1 && up == up1 && down == down1 && mouse.draggedBall != this) return
+        this.removeBoundingBox()
+        if (mouse.draggedBall == this && !connections.length) {
+            lastBound.left = left
+            lastBound.right = left
+            lastBound.up = down
+            lastBound.down = down
+            return
+        }
+        for (let i = left; i < right; i++) {
+            for (let j = down; j < up; j++) {
+                if (!boundingBoxes[j]) boundingBoxes[j] = {}
+                if (!boundingBoxes[j][i]) boundingBoxes[j][i] = new Set()
+                boundingBoxes[j][i].add(this)
+            }
+        }
+        transferBound(bound, lastBound)
+    }
+    boundsAt(x, y) { // Ball.boundsAt
+        let { tempBound: bound, size } = this
+        bound.left = floor((x - size) / boundingBoxSize)
+        bound.right = floor((x + size) / boundingBoxSize) + 1
+        bound.up = floor((y + size) / boundingBoxSize) + 1
+        bound.down = floor((y - size) / boundingBoxSize)
+        return bound
+    }
+    removeBoundingBox() { // Ball.removeBoundingBox
+        let { left: left1, right: right1, up: up1, down: down1 } = this.lastBound
         for (let i = left1; i < right1; i++) {
             for (let j = down1; j < up1; j++) {
                 if (!boundingBoxes[j]?.[i]) continue
@@ -233,29 +280,6 @@ class Ball {
                 }
             }
         }
-        if (mouse.draggedBall == this && !connections.length) {
-            lastBound.left = left
-            lastBound.right = left
-            lastBound.up = down
-            lastBound.down = down
-            return
-        }
-        for (let i = left; i < right; i++) {
-            for (let j = down; j < up; j++) {
-                if (!boundingBoxes[j]) boundingBoxes[j] = {}
-                if (!boundingBoxes[j][i]) boundingBoxes[j][i] = new Set()
-                boundingBoxes[j][i].add(this)
-            }
-        }
-        transferBound(bound, lastBound)
-    }
-    boundsAt(x, y) {
-        let { tempBound: bound, size } = this
-        bound.left = floor((x - size) / boundingBoxSize)
-        bound.right = floor((x + size) / boundingBoxSize) + 1
-        bound.up = floor((y + size) / boundingBoxSize) + 1
-        bound.down = floor((y - size) / boundingBoxSize)
-        return bound
     }
     collidesWithSurfaceAt(x, y) {
         seenId++
@@ -279,7 +303,7 @@ class Ball {
         }
         return false
     }
-    inTriangle() {
+    inTriangle() { // Ball.inTriangle
         let { x, y } = this
         for (let i = 0; i < triangles.length; i++) {
             let { a, b, c } = triangles[i]
@@ -307,7 +331,7 @@ class Ball {
         }
         return false
     }
-    remove() {
+    remove() { // Ball.remove
         let { connections } = this
         for (let i = 0; i < balls.length; i++) {
             if (balls[i] == this) {
@@ -317,32 +341,34 @@ class Ball {
         while (connections.length) {
             connections[0].remove()
         }
+        this.removeBoundingBox()
     }
-    connectedTo(other) {
+    connectedTo(other) { // Ball.connectedTo
         for (let connection of this.connections) {
             if (connection.other(this) == other) return true
         }
         return false
     }
-    calculateForces() {
-        const { x, y, vx, vy, size, mass, bound, connections } = this
+    calculateForces() { // Ball.calculateForces
+        const { x, y, vx, vy, size, mass, bound, connections, awake, structureMove, autoMove } = this
         let dragged = mouse.draggedBall == this && !connections.length
         let force = this.force
         force.x = 0
         force.y = 0
+        let onSurface = false
 
-        if (!dragged) {
-            force.x += gravity.x * mass
-            force.y += gravity.y * mass
-        } else {
+        if (dragged) {
             let followK = 40 * mass
             let followC = 2 * sqrt(followK * mass)
 
             let mag = max(1e-6, dist(x, y, mouse.x, mouse.y))
             force.x = (mouse.x - x) / mag * followK - vx * followC
             force.y = (mouse.y - y) / mag * followK - vy * followC
-
+        } else if (!structureMove.active) {
+            force.x += gravity.x * mass
+            force.y += gravity.y * mass
         }
+        if (structureMove.active) return
         let { left, right, up, down } = bound
         seenId++
         for (let i = left; i < right; i++) {
@@ -354,8 +380,33 @@ class Ball {
                     if (other == this || other.seen == seenId) continue
                     other.seen = seenId
 
+                    if (!this.connections.length && other instanceof Connection) {
+                        let { a, b } = other
+                        let { x: x1, y: y1 } = a
+                        let { x: x2, y: y2 } = b
+                        let { x: sx, y: sy, t: t } = pointProjSegment(x, y, x1, y1, x2, y2)
+
+
+                        if (sq(size) - norm(x, y, sx, sy) <= 0) continue
+                        //conservation of momentum
+                        a.vx = (t * mass * vx + a.mass * a.vx - t * mass * (a.vx + b.vx) / 2) / a.mass
+                        a.vy = (t * mass * vy + a.mass * a.vy - t * mass * (a.vy + b.vy) / 2) / a.mass
+                        b.vx = (t * mass * vx + b.mass * b.vx - t * mass * (a.vx + b.vx) / 2) / b.mass
+                        b.vy = (t * mass * vy + b.mass * b.vy - t * mass * (a.vy + b.vy) / 2) / b.mass
+                        structureMove.active = true
+                        structureMove.currentConnection = other
+                        if (random() < 0.5) {
+                            structureMove.t = t
+                            structureMove.previousNode = a
+                        } else {
+                            structureMove.t = 1 - t
+                            structureMove.previousNode = b
+                        }
+                        return
+                    }
+
                     if (other instanceof Surface) { // surface collision
-                        const { x1, y1, x2, y2, vx1, vy1, vx2, vy2 } = other
+                        const { x1, y1, x2, y2, vx1, vy1, vx2, vy2, sticky, friction } = other
 
                         let { x: sx, y: sy, t: t } = pointProjSegment(x, y, x1, y1, x2, y2)
                         let dx = x - sx
@@ -380,7 +431,14 @@ class Ball {
                         force.y += fnet * ny
 
                         // friction
-                        let fc = 0.2 // friction coefficient
+                        let movement = 0
+                        if (!structureMove.active && awake && !connections.length) {
+                            if (!autoMove.direction) autoMove.direction = (randint(0, 2) ? 1 : -1)
+                            if (ticks > autoMove.nextSwitchDirection) autoMove.direction *= -1
+                            if (!autoMove.nextSwitchDirection || ticks > autoMove.nextSwitchDirection) autoMove.nextSwitchDirection = ticks + randint(9000, 90000)
+                            movement = autoMove.direction * 2
+                        }
+                        let fc = friction // friction coefficient
                         let tx = -ny
                         let ty = nx
                         let tv = rvx * tx + rvy * ty
@@ -388,10 +446,13 @@ class Ball {
                         let frictionForce = min(abs(tv) * mass / dt, frictionLimit)
                         force.x -= sign(tv) * frictionForce * tx
                         force.y -= sign(tv) * frictionForce * ty
+
+                        onSurface = true
+
                         continue
                     }
 
-                    if (other instanceof Ball) { // ball collisions
+                    if (other instanceof Ball && !other.structureMove.active && !other.connections.length == !connections.length) { // ball collisions
                         let dx = x - other.x
                         let dy = y - other.y
                         if (sq(size + other.size) - norm(x, y, other.x, other.y) <= 0) continue
@@ -436,6 +497,7 @@ class Ball {
             force.x += fnet * nx
             force.y += fnet * ny
         }
+
         //air resistance
         let rvx = vx - wind.vx
         let rvy = vy - wind.vy
@@ -444,8 +506,8 @@ class Ball {
         force.y -= wind.drag * rvmag * rvy
         this.force = force
     }
-    move() {
-        let { x, y, vx, vy, size, mass, force, connections } = this
+    move() { // Ball.move
+        let { x, y, vx, vy, size, mass, force, connections, structureMove } = this
 
         if (mouse.draggedBall == this && !connections.length) {
             let collisionTicks = false
@@ -489,6 +551,34 @@ class Ball {
                 vx = 0
                 vy = 0
             }
+        } else if (structureMove.active) {
+            vx = 0
+            vy = 0
+            if (!structureMove.currentConnection.exists()) {
+                structureMove.active = false
+            } else {
+                let prev = structureMove.previousNode
+                let next = structureMove.currentConnection.other(prev)
+                let t = structureMove.t
+                t += 0.05 / dist(prev.x, prev.y, next.x, next.y)
+                if (t > 1) {
+                    structureMove.previousNode = next
+                    let possible = next.connections.sort((c2, c1) => {
+                        let b1 = c1.other(next)
+                        let b2 = c2.other(next)
+                        return norm(b1.x, b1.y, mouse.x, mouse.y) - norm(b2.x, b2.y, mouse.x, mouse.y)
+                    })
+                    structureMove.currentConnection = possible[parseInt(sqrt(randfloat(sq(possible.length))))]
+                    t--
+                    prev = structureMove.previousNode
+                    next = structureMove.currentConnection.other(prev)
+                }
+                x += (prev.x * (1 - t) + next.x * t - x)
+                y += (prev.y * (1 - t) + next.y * t - y)
+
+                structureMove.t = t
+            }
+
         } else {
             vx += force.x / mass * dt
             vy += force.y / mass * dt
@@ -564,6 +654,60 @@ class Connection {
         let stats = ballStats[this.type] || ballStats.black
         this.strength = stats.connectionStrength
         this.damp = stats.connectionDamp
+        this.bound = { left: 0, right: 0, up: 0, down: 0 }
+        this.lastBound = { left: 0, right: 0, up: 0, down: 0 }
+        this.tempBound = { left: 0, right: 0, up: 0, down: 0 }
+    }
+    addBoundingBox() {
+        let { bound, lastBound } = this
+        transferBound(this.boundsAt(), bound)
+        let { left, right, up, down } = bound
+        let { left: left1, right: right1, up: up1, down: down1 } = lastBound
+        if (left == left1 && right == right1 && up == up1 && down == down1) return
+        this.removeBoundingBox()
+        for (let i = left; i < right; i++) {
+            for (let j = down; j < up; j++) {
+                if (!boundingBoxes[j]) boundingBoxes[j] = {}
+                if (!boundingBoxes[j][i]) boundingBoxes[j][i] = new Set()
+                boundingBoxes[j][i].add(this)
+            }
+        }
+        transferBound(bound, lastBound)
+    }
+    removeBoundingBox() {
+        let { lastBound } = this
+        let { left: left1, right: right1, up: up1, down: down1 } = lastBound
+        for (let i = left1; i < right1; i++) {
+            for (let j = down1; j < up1; j++) {
+                if (!boundingBoxes[j]?.[i]) continue
+                boundingBoxes[j][i].delete(this)
+                let row = boundingBoxes[j]
+                let cell = row?.[i]
+                if (!cell) continue
+                if (cell.size === 0) {
+                    delete row[i]
+
+                    let rowEmpty = true
+                    for (let key in row) {
+                        rowEmpty = false
+                        break
+                    }
+                    if (rowEmpty) {
+                        delete boundingBoxes[j]
+                    }
+                }
+            }
+        }
+    }
+    boundsAt() {
+        let { a, b, tempBound: bound } = this
+        let { x: x1, y: y1 } = a
+        let { x: x2, y: y2 } = b
+        bound.left = floor(min(x1, x2) / boundingBoxSize)
+        bound.right = floor(max(x1, x2) / boundingBoxSize) + 1
+        bound.down = floor(min(y1, y2) / boundingBoxSize)
+        bound.up = floor(max(y1, y2) / boundingBoxSize) + 1
+        return bound
     }
     other(ball) {
         if (this.a == ball) return this.b
@@ -587,10 +731,14 @@ class Connection {
             }
         }
         if (ballConnection) {
-            ballConnection.x = (a.x+b.x)/2
-            ballConnection.y = (a.y+b.y)/2
+            ballConnection.x = (a.x + b.x) / 2
+            ballConnection.y = (a.y + b.y) / 2
             balls.push(ballConnection)
         }
+        this.removeBoundingBox()
+    }
+    exists() {
+        return connections.includes(this)
     }
     draw() {
         let { a, b, type } = this
@@ -641,6 +789,11 @@ class Surface {
         this.y1 = y1;
         this.x2 = x2;
         this.y2 = y2;
+        this.friction = 0.5
+        this.sticky = 0
+        if (id == 'sticky1') {
+            this.sticky = 0.5
+        }
         this.id = id
         this.vx1 = 0;
         this.vy1 = 0;
@@ -651,7 +804,7 @@ class Surface {
         this.tempBound = { left: 0, right: 0, up: 0, down: 0 }
     }
     addBoundingBox() {
-        let { x1, y1, x2, y2, bound, lastBound } = this
+        let { bound, lastBound } = this
 
         transferBound(this.boundsAt(), bound)
         let { left, right, up, down } = bound
@@ -731,36 +884,80 @@ class Surface {
         lineTo(x2, y2);
         lineWidth = 2
         lineCap = 'round'
-        stroke();
-        // let { left, right, up, down } = this.bound
-        // fillStyle = '#00ff00'
-        // globalAlpha = 0.3
-        // for (let i = left; i < right; i++) {
-        //     for (let j = down; j < up; j++) {
-        //         if (!boundingBoxes[j][i].has(this)) return
-        //         fillRect(boundingBoxSize*i,boundingBoxSize*j,boundingBoxSize,boundingBoxSize)
-        //     }
-        // }
+        stroke()
         restore()
     }
 }
-function surfacePath(...path) {
-    for (let i = 0; i < path.length - 3; i += 2) {
-        surfaces.push(new Surface(path[i], path[i + 1], path[i + 2], path[i + 3]))
+
+
+let walls = []
+class Wall {
+    constructor(path, id) {
+        path.push(path[0])
+        path.push(path[1])
+        this.surfaces = []
+        this.id = id
+        for (let i = 0; i < path.length - 3; i += 2) {
+            let s = new Surface(path[i], path[i + 1], path[i + 2], path[i + 3], id)
+            this.surfaces.push(s)
+            surfaces.push(s)
+        }
     }
+    draw() {
+        let { surfaces, id } = this
+        ctx.save()
+        scroll()
+        if (id == 'basic') {
+            beginPath()
+            moveTo(surfaces[0].x1, surfaces[0].y1)
+            for (let surface of surfaces) {
+                lineTo(surface.x2, surface.y2)
+            }
+            closePath()
+            fillStyle = '#000'
+            fill()
+        }
+        if (id == 'transparent') {
+            beginPath()
+            moveTo(surfaces[0].x1, surfaces[0].y1)
+            for (let surface of surfaces) {
+                lineTo(surface.x2, surface.y2)
+            }
+            closePath()
+            lineWidth = 10
+            strokeStyle = 'rgba(200,200,200,0.2)'
+            stroke()
+        }
+
+        ctx.restore()
+    }
+}
+
+function wall(id, ...path) {
+    walls.push(new Wall(path, id))
 }
 
 let surfaces = []
 
-createSquare(100, 100)
-
-for (let i = 0; i < 3; i++) {
-    ball(randfloat(-200, 200), randfloat(30, 200))
+function setupLevel(level) {
+    if (level == 1) {
+        createSquare(0, 100)
+        wall('basic', -700, -500, -700, -300, -500, -150, -300, -50, -100, 0, 200, 0,400,-50, 500, -100, 600, -150, 700, -150, 800, -100, 900,-75, 1000, -50, 1000, -500)
+        wall('transparent', -700, -500, 1000, -500, 1000, 1000, -700, 1000)
+        for (let i = 0;i<5;i++) {
+            ball(randfloat(0,100),randfloat(100,200),'black')
+        }
+        scrollLimits = {
+            zoomMin: 2,
+            zoomMax: 3,
+            left: -700,
+            right: 1000,
+            up: 1000,
+            down: -500
+        }
+    }
 }
-
-// surfaces.push(new Surface(0, 0, 0, 0, "spin"))
-// surfaces.push(new Surface(0, 0, 0, 0, "rspin"))
-surfacePath(-500, 300, -500, 0, 500, 0, 1000, 200, 20000, 200)
+setupLevel(1)
 
 class Mouse {
     constructor() {
@@ -779,7 +976,7 @@ class Mouse {
         this.draggedBall = null
         this.throwPath = []
     }
-    findConnections() {
+    findConnections() { // Mouse.findConnections
         let { draggedBall } = this
         if (!draggedBall || draggedBall.inTriangle()) return []
         let { x, y, maxConnectionLen, minConnections, maxConnections } = draggedBall
@@ -806,7 +1003,7 @@ class Mouse {
                 for (let j = i + 1; j < closestBalls.length; j++) {
                     let b1 = closestBalls[i]
                     let b2 = closestBalls[j]
-                    if (abs(atan2(b1.y - draggedBall.y, b1.x - draggedBall.x) - atan2(draggedBall.y - b2.y, draggedBall.x - b2.x)) < pi / 4 && dist(b1.x, b1.y, b2.x, b2.y) < draggedBall.maxConnectionLen * 1.5) {
+                    if (abs(atan2(b1.y - draggedBall.y, b1.x - draggedBall.x) - atan2(draggedBall.y - b2.y, draggedBall.x - b2.x)) < pi / 4 && dist(b1.x, b1.y, b2.x, b2.y) < draggedBall.maxConnectionLen * 1.5 && !b1.connectedTo(b2)) {
                         let returnVal = [b1, b2]
                         returnVal.lineConnection = true
                         return returnVal
@@ -818,7 +1015,7 @@ class Mouse {
         return closestBalls.slice(0, maxConnections)
 
     }
-    tick() {
+    tick() { // Mouse.tick
         let { sx, sy, path, last, draggedBall, throwPath } = this
         this.x = screenToWorld(sx, sy).x
         this.y = screenToWorld(sx, sy).y
@@ -874,18 +1071,14 @@ class Mouse {
         }
         if (mouse[0] && !draggedBall) {
             this.draggedBall = closestBall
+            if (this.draggedBall) {
+                this.draggedBall.structureMove.active = false
+            }
+
         } else if (!mouse[0] && draggedBall) {
             if (!draggedBall.connections.length) {
                 closestBall = draggedBall
                 let connections = this.findConnections()
-                if (connections.lineConnection) {
-                    connect(connections[0], connections[1], draggedBall)
-                    draggedBall.remove()
-                } else {
-                    for (let connection of connections) {
-                        connect(draggedBall, connection)
-                    }
-                }
                 if (throwPath.length && !draggedBall.connections.length) {
                     let first = throwPath[0]
                     let last = throwPath.at(-1)
@@ -896,6 +1089,18 @@ class Mouse {
                     let power = 0.01
                     draggedBall.vx = clamp(vx * power, -maxThrowSpeed, maxThrowSpeed)
                     draggedBall.vy = clamp(vy * power, -maxThrowSpeed, maxThrowSpeed)
+                }
+                if (norm(draggedBall.vx, draggedBall.vy) < 50) {
+                    draggedBall.vx = 0
+                    draggedBall.vy = 0
+                    if (connections.lineConnection) {
+                        connect(connections[0], connections[1], draggedBall)
+                        draggedBall.remove()
+                    } else {
+                        for (let connection of connections) {
+                            connect(draggedBall, connection)
+                        }
+                    }
                 }
             }
             this.draggedBall = null
@@ -1047,8 +1252,7 @@ document.addEventListener('wheel', e => {
     if (e.deltaY < 0) {
         zoom *= 1.2
     }
-    if (zoom > 10) zoom = 10;
-    if (zoom < 1 / 10) zoom = 1 / 10
+    zoom = clamp(zoom, scrollLimits.zoomMin, scrollLimits.zoomMax)
     let n = screenToWorld(mouse.sx, mouse.sy)
     scrollx -= n.x - o.x
     scrolly -= n.y - o.y
