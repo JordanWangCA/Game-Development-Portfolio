@@ -532,8 +532,9 @@ class Ball {
                         continue
                     }
 
-                    if (other instanceof Ball && other.connections.length && other.awake && norm(x, y, other.x, other.y) < sq(awakeRadius)) {
+                    if (other instanceof Ball && !this.awake && other.connections.length && other.awake && norm(x, y, other.x, other.y) < sq(awakeRadius)) {
                         this.awake = true
+                        floatingText('!', x + randint(-40, 20), y + randint(15, 25), 30, 2)
                     }
 
                     if (other instanceof Ball && !other.structureMove.active && !other.connections.length == !connections.length) { // ball collisions
@@ -609,7 +610,7 @@ class Ball {
                         }
                     }
                 } else {
-                    if (d < pipe.range / 2) {
+                    if (d < pipe.range / 2 && !mouse.draggedBall == this) {
                         this.pipeSucked = true
                         return
                     }
@@ -715,6 +716,7 @@ class Ball {
             if (d < 1) {
                 this.remove()
                 levelStats.collectedBalls++
+                pipeText = floatingText(levelStats.collectedBalls, pipe.x + 30, pipe.y, 40, 2)
             }
         } else if (structureMove.active) {
             vx = 0
@@ -1829,17 +1831,23 @@ class FloatText {
             text(t, x, -y, size)
         }
         if (type == 2) {
-            globalAlpha = (endLife - time) / 500
+            globalAlpha = (endLife - time) / 300
             translate(x, -y)
-            text(t, 0, 0, -(max(endLife-time-1500,0)-500)/500*size)
+            let rotateSpeed = 200
+            rotate((max(endLife - time - 2000 + rotateSpeed, 0) - 300) / 300 * 2 + 2)
+            text(t, 0, 0, -(max(endLife - time - 2000 + rotateSpeed, 0) - rotateSpeed) / rotateSpeed * size)
         }
         restore()
     }
 }
 
+let pipeText = null
+
 let floatingTexts = []
 function floatingText(...args) {
-    floatingTexts.push(new FloatText(...args))
+    let a = new FloatText(...args)
+    floatingTexts.push(a)
+    return a
 }
 
 let completeScreen = null
@@ -1971,6 +1979,7 @@ addEventListener('beforeunload', e => {
     localStorage.scrolly = scrolly
 })
 addEventListener('keydown', e => {
+    e.key == '`' && createSquare(mouse.x, mouse.y)
     if (!Object.keys(ballStats)[parseInt(e.key) - 1]) return
     ball(mouse.x, mouse.y, Object.keys(ballStats)[parseInt(e.key) - 1])
 })
