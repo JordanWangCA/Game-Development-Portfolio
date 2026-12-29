@@ -3,6 +3,7 @@
 // Written on Apr 5, 2025
 
 // All help from https://processing.org/reference
+// *Note: There exists a chance such that the project does not run on your computer. If so please contact me
 
 // Classes and variables
 class Window {
@@ -217,7 +218,9 @@ class Player {
 Player player = new Player(950, 450); // Create a new player
 ArrayList<Laser> lasers = new ArrayList<Laser>(); // Create a list of lasers
 class Enemy {
-  float x, y, targetx, targety, health, size, maxHealth, deathTimer, type, speed, angle, lastAttack, speedCoefficient = 1, stunBegin = -player.laserStun, stunTime = 0, poison = 0, id = random(1.0), vel = 0, cx, cy, confusion=-5000;
+  float x, y, targetx, targety, health, size, maxHealth, deathTimer, speed, angle, lastAttack, speedCoefficient = 1, stunBegin = -player.laserStun, stunTime = 0, poison = 0, id = random(1.0), vel = 0, cx, cy, confusion=-5000;
+  boolean isBossSummon = false;
+  int type;
   Enemy(float _x, float _y, int _type) {
     x = _x;
     y = _y;
@@ -394,6 +397,11 @@ class Enemy {
       maxHealth = 1000;
       speed = 1;
     }
+    if (type == -50) {
+      size = 30;
+      maxHealth = 100000;
+      speed = 1;
+    }
     if (random(1.0)<0.04&&type>0) {
       size *= 2;
       maxHealth *= 2;
@@ -409,6 +417,10 @@ class Enemy {
   Enemy(float _x, float _y, int _type, float _angle) {
     this(_x, _y, _type);
     angle = _angle;
+  }
+  Enemy(float _x, float _y, int _type, boolean _isBossSummon) {
+    this(_x, _y, _type);
+    isBossSummon = _isBossSummon;
   }
   void move() {
     if (upgrading) {
@@ -520,7 +532,28 @@ class Enemy {
     if (type == -7) {
       speed = 10;
     }
-    if (type == 6) {
+    if (type == -50) {
+      angle += 0.03;
+      for (int i = 0; i<16; i++) {
+        if (finalBossSummons[i]<time-500) {
+          enemies.add(new Enemy(x, y, i+1, true));
+          finalBossSummons[i] = time;
+        }
+      }
+    }
+    if (type == -50) {
+      if (pow(px-x, 2)+pow(py-y, 2)>50000) {
+        targetx -= sin(dir)*speed;
+        targety -= cos(dir)*speed;
+      } else {
+        targetx += sin(dir)*speed;
+        targety += cos(dir)*speed;
+      }
+      if (time-lastAttack>2500) {
+        lastAttack = time;
+        //pass
+      }
+    } if (type == 6) {
       targetx += cos(dir)*speed;
       targety -= sin(dir)*speed;
       targetx -= sin(dir)*speed/2;
@@ -674,6 +707,16 @@ class Enemy {
     } else {
       targetx -= sin(dir)*speed;
       targety -= cos(dir)*speed;
+    }
+    if (isBossSummon) {
+      for (int i = 0; i<enemies.size(); i++) {
+        if (enemies.get(i).type == -50) {
+          targetx = enemies.get(i).x + sin(enemies.get(i).angle+type*TWO_PI/16) * 200;
+          targety = enemies.get(i).y + cos(enemies.get(i).angle+type*TWO_PI/16) * 200;
+          break;
+        }
+      }
+      finalBossSummons[type-1] = time;
     }
     speed = speed/speedCoefficient;
   }
@@ -972,6 +1015,11 @@ class Enemy {
       }
       endShape(CLOSE);
     }
+    if (type == -50) {
+      stroke(225, (sin(time/500.0)+1.1)*50);
+      fill(255, (sin(time/500.0)+1.1)*50);
+      quad(size, 0, 0, size, -size, 0, 0, -size);
+    }
     size = size/0.9;
     if (deathTimer == 0 && type != -7) {
       scale(1);
@@ -1009,7 +1057,7 @@ class Enemy {
       }
       poison = max(poison, player.laserPoison);
       if (random(1.0)<player.confusionChance) {
-        if (time>confusion+5000) {
+        if (time>confusion+5000 && type > 0 && type < 16) {
           confusion = time;
           cx = random(200, 1720);
           cy = random(200, 800);
@@ -1058,7 +1106,7 @@ class Enemy {
     if (health <= 0) {
       deathTimer = 0.1;
       if (damageType == 1) {
-        float radius = sq(20*player.explosion+size);
+        float radius = sq(20*player.explosion);
         for (int j = enemies.size()-1; j>=0; j--) {
           if (sq(enemies.get(j).x-x)+sq(enemies.get(j).y-y)<radius&&this!=enemies.get(j)) {
             enemies.get(j).knockback(atan2(enemies.get(j).x-x, enemies.get(j).y-y), 100*player.explosion*((radius-sq(enemies.get(j).x-x)-sq(enemies.get(j).y-y))/radius));
@@ -1240,6 +1288,11 @@ void spawnEnemies() {
     if (!bossSpawned) {
       bossSpawned = true;
       enemies.add(new Enemy(player.x+500, player.y, -40, PI/4));
+    }
+  } else if (wave == 50) {
+    if (!bossSpawned) {
+      bossSpawned = true;
+      enemies.add(new Enemy(player.x+500, player.y, -50, PI/4));
     }
   } else if (spawnNextEnemy<time && time-waveTimer < 30000) { // Spawn enemy randomly
     bossSpawned = false;
@@ -1474,6 +1527,7 @@ PImage start;
 float startButtonSize = 1;
 String username = "";
 int gameOverTimer = 0;
+int[] finalBossSummons = new int[16];
 String[] upgradeDescriptions = {
   "Reload", "-10% Reload Speed", "Damage", "+1 Damage", "Laser Speed", "+2 Laser Speed",
   "Knockback", "+1 Knockback", "Frozen Lasers", "Slows down enemies. \n-20% movement speed to enemies", "Stun Lasers", "+0.2 seconds of stun time",
@@ -1534,15 +1588,7 @@ void setup() {
   size(150, 150);
   frameRate(60);
   //player.reloadSpeed = 30;
-  //player.shrinkRate = 0;
-  ////player.laserPoison = 5;
-  //////player.laserShrink = 0.5;
-  //////player.cancerChance = 0.04;
-  //////player.explosion = 50;
-  //player.laserDamage = 44;
-  //player.laserKnockback = 10000;s
-  //player.laserPenetration = 5;
-  //enemies.add(new Enemy(500, 500, 16));
+  //SASplayer.shrinkRate = 0;
 }
 
 // Runs continuously every frame
