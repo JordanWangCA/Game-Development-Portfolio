@@ -93,10 +93,18 @@ class Laser {
   void render() { // Draws laser
     strokeWeight(6);
     stroke(5, 150, 255);
-    line(x-window.left, y-window.up, x+dx*15-window.left, y+dy*15-window.up); // Inner
+    float c = time/1000.0;
+    if (player.rainbow == 1) {
+      stroke(sin(c)*sin(c)*255, sin(c+0.666*PI)*sin(c+0.666*PI)*255, sin(c+1.333*PI)*sin(c+1.333*PI)*255);
+    }
+    line(x-window.left, y-window.up, x+dx*15-window.left, y+dy*15-window.up);
     stroke(5, 176, 250);
+    c += 500;
+    if (player.rainbow == 1) {
+      stroke(sin(c)*sin(c)*255, sin(c+0.666*PI)*sin(c+0.666*PI)*255, sin(c+1.333*PI)*sin(c+1.333*PI)*255);
+    }
     strokeWeight(3);
-    line(x-window.left, y-window.up, x+dx*15-window.left, y+dy*15-window.up); // Outline
+    line(x-window.left, y-window.up, x+dx*15-window.left, y+dy*15-window.up);
   }
 } // End of class
 class Player {
@@ -178,6 +186,10 @@ class Player {
     stroke(0);
     strokeWeight(2);
     fill(209, 144, 4);
+    if (player.rainbow == 2) {
+      float c = time/1000.0;
+      fill(sin(c)*sin(c)*255, sin(c+0.666*PI)*sin(c+0.666*PI)*255, sin(c+1.333*PI)*sin(c+1.333*PI)*255);
+    }
     rotate(-atan2(mouseX-x+window.left, mouseY-y+window.up)+PI);
     scale(size);
     quad(0, -16, -10, 14, 0, 4, 10, 14);
@@ -447,7 +459,7 @@ class Enemy {
     if (deathTimer == 0) {
       damage(poison/60, 2);
       if (sq((px-x))+sq((py-y))<sq(size+player.auraRange/2)) {
-        damage(player.auraDamage/60, 3);
+        damage(player.auraDamage/60, 7);
       }
     }
     float dir = atan2(x-px, y-py);
@@ -535,7 +547,7 @@ class Enemy {
     if (type == -50) {
       angle += 0.03;
       for (int i = 0; i<16; i++) {
-        if (finalBossSummons[i]<time-500) {
+        if (finalBossSummons[i]<time-100) {
           enemies.add(new Enemy(x, y, i+1, true));
           finalBossSummons[i] = time;
         }
@@ -553,7 +565,8 @@ class Enemy {
         lastAttack = time;
         //pass
       }
-    } if (type == 6) {
+    }
+    if (type == 6) {
       targetx += cos(dir)*speed;
       targety -= sin(dir)*speed;
       targetx -= sin(dir)*speed/2;
@@ -776,7 +789,7 @@ class Enemy {
       rect(-size/2, -size/2, size, size);
     }
     if (type == 7) {
-      speed = min((maxHealth-health)/40, 3);
+      speed = min((maxHealth-health)/20, 3);
       size = max(health/maxHealth*100, 10);
       fill(255, 255, 255, 255-255*deathTimer);
       circle(0, 0, 2*size);
@@ -1086,7 +1099,7 @@ class Enemy {
     } else if (damageType == 5) {
       damageColor = #404040;
     }
-    if (amount>=1 && type != -7) {
+    if (amount>=1 && type != -7 && damageType != 7) {
       damageNumbers.add(new DamageNumber(x, y, Integer.toString(int(amount)), damageColor));
     }
     if (type == 5&&damageType==1&&health>0) {
@@ -1380,9 +1393,9 @@ void drawWaveBar() {
     wave += 1;
     player.escapeReady = true;
     window.shrinkRate = log(wave+10)/10-log(11)/10;
-  } else if (time-waveTimer<30000) {
-    line(width/2-200, 50, width/2-200+(time-waveTimer)/75, 50);
-  } else if (time-waveTimer<60000) {
+  } else if (time-waveTimer<waveLength) {
+    line(width/2-200, 50, width/2-200+(time-waveTimer)/75*30000/waveLength, 50);
+  } else if (time-waveTimer<2*waveLength) {
     if (enemies.size() < 4&&wave%10>0 || enemies.size() == 0) {
       upgrading = true;
       wave += 1;
@@ -1393,7 +1406,7 @@ void drawWaveBar() {
       line(width/2-200, 50, width/2+200, 50);
       strokeWeight(23);
       stroke(181, 0, 0);
-      line(width/2-200, 50, width/2-200+(time-waveTimer-30000)/75, 50);
+      line(width/2-200, 50, width/2-200+(time-waveTimer-waveLength)/75*30000/waveLength, 50);
     }
   } else {
     upgrading = true;
@@ -1528,6 +1541,7 @@ float startButtonSize = 1;
 String username = "";
 int gameOverTimer = 0;
 int[] finalBossSummons = new int[16];
+int waveLength = 30000;
 String[] upgradeDescriptions = {
   "Reload", "-10% Reload Speed", "Damage", "+1 Damage", "Laser Speed", "+2 Laser Speed",
   "Knockback", "+1 Knockback", "Frozen Lasers", "Slows down enemies. \n-20% movement speed to enemies", "Stun Lasers", "+0.2 seconds of stun time",
@@ -1588,13 +1602,12 @@ void setup() {
   size(150, 150);
   frameRate(60);
   //player.reloadSpeed = 30;
-  //SASplayer.shrinkRate = 0;
+  //player.shrinkRate = 0;
 }
 
 // Runs continuously every frame
 void draw() {
   time = millis();
-  player.power = 3;
   if (state == "Game") {
     background(200);
     window.move();
@@ -1724,7 +1737,7 @@ void keyPressed() {
     }
     if (player.power == 2) {
       for (int i = 0; i < enemies.size(); i++) {
-        enemies.get(i).damage(1000,1);
+        enemies.get(i).damage(1000, 1);
       }
     }
     if (player.power == 3) {
@@ -1746,6 +1759,10 @@ void keyPressed() {
     }
     catch (NumberFormatException e) {
     }
+    if (username == "Fast") waveLength = 15000;
+    if (username == "Faster") waveLength = 10000;
+    if (username == "Fastest") waveLength = 5000;
+    if (username == "Invincible") player.shrinkRate = 0;
     waveTimer = time;
     window.targetLeft = 700;
     window.targetRight = 1200;
@@ -2031,5 +2048,6 @@ void mousePressed() {
     }
   }
 }
+
 
 
