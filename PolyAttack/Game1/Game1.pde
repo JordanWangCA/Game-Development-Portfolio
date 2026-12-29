@@ -1,6 +1,6 @@
 // PolyAttack
 // Written by Jordan Wang
-// Written on Feb 5, 2025
+// Written on Apr 5, 2025
 
 // All help from https://processing.org/reference
 
@@ -68,7 +68,7 @@ class Laser {
     }
     x += dx*speed;
     y += dy*speed;
-    if (x<window.left || x > window.right || y > window.down || y < window.up) { // Laser hit wall
+    if ((x<window.left || x > window.right || y > window.down || y < window.up) && x > 0 && x < 1920 && y > 0 && y < 1000) { // Laser hit wall
       // Expand wall
       if (x<window.left) {
         window.targetLeft = max(window.targetLeft-player.expandRate, -20);
@@ -83,6 +83,9 @@ class Laser {
         window.targetUp = max(window.targetUp-player.expandRate, 0);
       }
       return true; // Return if laser should be deleted
+    }
+    if (x < -500 || x > 2420 || y < -500 || y > 1500) {
+      return true;
     }
     return false;
   }
@@ -209,8 +212,7 @@ class Player {
 Player player = new Player(950, 450); // Create a new player
 ArrayList<Laser> lasers = new ArrayList<Laser>(); // Create a list of lasers
 class Enemy {
-  float x, y, targetx, targety, health, size, maxHealth, deathTimer, type, speed, angle, lastAttack, speedCoefficient = 1, stunBegin = -player.laserStun, stunTime = 0, poison = 0, id = random(1.0), vel = 0, cx, cy;
-  boolean confused = false;
+  float x, y, targetx, targety, health, size, maxHealth, deathTimer, type, speed, angle, lastAttack, speedCoefficient = 1, stunBegin = -player.laserStun, stunTime = 0, poison = 0, id = random(1.0), vel = 0, cx, cy, confusion=-5000;
   Enemy(float _x, float _y, int _type) {
     x = _x;
     y = _y;
@@ -219,7 +221,8 @@ class Enemy {
     deathTimer = 0;
     type = _type;
     lastAttack = 0;
-    if (type > 12) {
+    if (type > 14) {
+      deathTimer = 1;
       type = 0;
     }
     if (type == 0) {
@@ -287,6 +290,21 @@ class Enemy {
       maxHealth = 750;
       speed = 0.5;
     }
+    if (type == 13) {
+      size = 50;
+      maxHealth = 1000;
+      speed = 0;
+    }
+    if (type == 14) {
+      size = 65;
+      maxHealth = 2048;
+      speed = 10;
+    }
+    if (type == 15) {
+      size = 20;
+      maxHealth = 800;
+      speed = 4;
+    }
     if (type == -1) {
       size = 20;
       maxHealth = 10;
@@ -301,6 +319,11 @@ class Enemy {
       size = 20;
       maxHealth = 10;
       speed = 2.5;
+    }
+    if (type == -4) {
+      size = 30;
+      maxHealth = 1024;
+      speed = 16;
     }
     if (type == -10) {
       size = 100;
@@ -354,11 +377,11 @@ class Enemy {
     }
     float px = player.x;
     float py = player.y;
-    if (confused) {
+    if (time<confusion+5000) {
       px = cx;
       py = cy;
     }
-    if (x<-1000||x>2920||y<-1000||y>2000) {
+    if (x<-300||x>2120||y<-300||y>1300) {
       deathTimer += 1;
     }
     if (health > maxHealth) {
@@ -406,6 +429,31 @@ class Enemy {
     if (type == 11) {
       angle += 0.04;
     }
+    if (type == 13) {
+      if (time-lastAttack>1000) {
+        lastAttack = time;
+        for (int i = 0; i<enemies.size(); i++) {
+          if (enemies.get(i).type != 13 && enemies.get(i).maxHealth - enemies.get(i).health > 1 && sq(enemies.get(i).x-x)+sq(enemies.get(i).y-y)<sq(5*size)) {
+            damageNumbers.add(new DamageNumber(enemies.get(i).x, enemies.get(i).y, (Integer.toString(int(min(128, enemies.get(i).maxHealth - enemies.get(i).health)))), #00e016));
+            enemies.get(i).health += 128;
+          }
+        }
+      }
+    }
+    if (type == 14) {
+      if (time - lastAttack>2000) {
+        lastAttack = time;
+        enemies.add(new Enemy(x, y, -4, dir));
+        float randomAngle = random(0, TWO_PI);
+        if (random(1.0)<0.8) {
+          targetx = px + cos(randomAngle)*300;
+          targety = py + sin(randomAngle)*300;
+        } else {
+          targetx = px + cos(randomAngle)*800;
+          targety = py + sin(randomAngle)*800;
+        }
+      }
+    }
     if (type == 6) {
       targetx += cos(dir)*speed;
       targety -= sin(dir)*speed;
@@ -415,7 +463,7 @@ class Enemy {
         lastAttack = time;
         enemies.add(new Enemy(x, y, 2));
       }
-    } else if (type == -1 || type == -3 || type == -22) {
+    } else if (type == -1 || type == -3 || type == -22 || type == -4) {
       targetx += cos(angle+PI/2)*speed;
       targety -= sin(angle+PI/2)*speed;
       if (x<0||x>1920||y<0||y>1000) {
@@ -534,7 +582,7 @@ class Enemy {
   void render() {
     float px = player.x;
     float py = player.y;
-    if (confused) {
+    if (time<confusion+5000) {
       px = cx;
       py = cy;
     }
@@ -633,6 +681,56 @@ class Enemy {
       fill(0, 34, 255, 255-255*deathTimer);
       quad(0, size, size/2, -size/4, 0, -size, -size/2, -size/4);
     }
+    if (type == 13) {
+      noStroke();
+      fill(207, 0, 0, (sin(time/500.0)+1.1)*50);
+      circle(0, 0, size*10);
+      stroke(0, 0, 0, 255-255*deathTimer);
+      strokeWeight(size/10);
+      strokeCap(ROUND);
+      fill(207, 0, 0, 255-255*deathTimer);
+      beginShape();
+      vertex(-size/4, size);
+      vertex(size/4, size);
+      vertex(size/4, size/4);
+      vertex(size, size/4);
+      vertex(size, -size/4);
+      vertex(size/4, -size/4);
+      vertex(size/4, -size);
+      vertex(-size/4, -size);
+      vertex(-size/4, -size/4);
+      vertex(-size, -size/4);
+      vertex(-size, size/4);
+      vertex(-size/4, size/4);
+      endShape(CLOSE);
+    }
+    if (type == 14) {
+      fill(224, 82, 0, 255-255*deathTimer);
+      rotate(PI/4);
+      beginShape();
+      vertex(size, 0);
+      vertex(size/4, size/4);
+      vertex(0, size);
+      vertex(-size/4, size/4);
+      vertex(-size, 0);
+      vertex(-size/4, -size/4);
+      vertex(0, -size);
+      vertex(size/4, -size/4);
+      vertex(size, 0);
+      endShape();
+      rotate(-PI/4);
+      beginShape();
+      vertex(size, 0);
+      vertex(size/4, size/4);
+      vertex(0, size);
+      vertex(-size/4, size/4);
+      vertex(-size, 0);
+      vertex(-size/4, -size/4);
+      vertex(0, -size);
+      vertex(size/4, -size/4);
+      vertex(size, 0);
+      endShape();
+    }
     if (type == -1) {
       fill(255, 174, 0, 255-255*deathTimer);
       beginShape();
@@ -661,6 +759,33 @@ class Enemy {
         vertex(-sin(a+angle) * size, -cos(a+angle) * size);
       }
       endShape(CLOSE);
+    }
+    if (type == -4) {
+      fill(224, 82, 0, 255-255*deathTimer);
+      rotate(PI/4);
+      beginShape();
+      vertex(size, 0);
+      vertex(size/4, size/4);
+      vertex(0, size);
+      vertex(-size/4, size/4);
+      vertex(-size, 0);
+      vertex(-size/4, -size/4);
+      vertex(0, -size);
+      vertex(size/4, -size/4);
+      vertex(size, 0);
+      endShape();
+      rotate(-PI/4);
+      beginShape();
+      vertex(size, 0);
+      vertex(size/4, size/4);
+      vertex(0, size);
+      vertex(-size/4, size/4);
+      vertex(-size, 0);
+      vertex(-size/4, -size/4);
+      vertex(0, -size);
+      vertex(size/4, -size/4);
+      vertex(size, 0);
+      endShape();
     }
     if (type == -20 || type == -21) {
       fill(255, 174, 0, 255-255*deathTimer);
@@ -695,14 +820,14 @@ class Enemy {
     resetMatrix();
   }
   void damage(float amount, int damageType) {
+    if (deathTimer > 0) {
+      return;
+    }
     float px = player.x;
     float py = player.y;
-    if (confused) {
+    if (time<confusion+5000) {
       px = cx;
       py = cy;
-    }
-    if (deathTimer>0) {
-      return;
     }
     player.damageDealt += amount;
     if (damageType == 1) {
@@ -713,10 +838,10 @@ class Enemy {
       }
       poison = max(poison, player.laserPoison);
       if (random(1.0)<player.confusionChance) {
-        if (!confused) {
-          confused = true;
-          cx = random(200,1720);
-          cy = random(200,800);
+        if (time>confusion+5000) {
+          confusion = time;
+          cx = random(200, 1720);
+          cy = random(200, 800);
         }
       }
     }
@@ -752,7 +877,7 @@ class Enemy {
         for (int j = enemies.size()-1; j>=0; j--) {
           if (sq(enemies.get(j).x-x)+sq(enemies.get(j).y-y)<radius&&this!=enemies.get(j)) {
             enemies.get(j).knockback(atan2(enemies.get(j).x-x, enemies.get(j).y-y), 100*player.explosion*((radius-sq(enemies.get(j).x-x)-sq(enemies.get(j).y-y))/radius));
-            enemies.get(j).damage(player.explosion*((radius-sq(enemies.get(j).x-x)-sq(enemies.get(j).y-y))/radius), 5);
+            enemies.get(j).damage(player.explosion*sq((radius-sq(enemies.get(j).x-x)-sq(enemies.get(j).y-y))/radius), 5);
           }
         }
         noStroke();
@@ -1032,7 +1157,7 @@ void drawWaveBar() {
     rect(0, 0, width, height);
     textSize(100);
     fill(255);
-    text("Game Over", width/2, height/2-100+100*cos(min(max((time-gameOverTimer-1000)/500.0,0),PI)));
+    text("Game Over", width/2, height/2-100+100*cos(min(max((time-gameOverTimer-1000)/500.0, 0), PI)));
     textAlign(LEFT);
     textSize(40);
     fill(255, -3000+time-gameOverTimer);
@@ -1044,7 +1169,7 @@ void drawWaveBar() {
     fill(255, -4500+time-gameOverTimer);
     text("Lasers shot: "+player.lasersShot, width/2-200, height/2+50);
     fill(255, -5000+time-gameOverTimer);
-    text("Bosses killed: "+min((wave-1)/10,5), width/2-200, height/2+100);
+    text("Bosses killed: "+min((wave-1)/10, 5), width/2-200, height/2+100);
     fill(255, -5500+time-gameOverTimer);
     text("Secret boss killed: False", width/2-200, height/2+150);
   }
@@ -1105,9 +1230,15 @@ void upgrade() {
     fill(0);
     textSize(50);
     textAlign(CENTER);
-    text("This is the\nbest upgrade", width/2-600, height/2-150);
-    text("This is an\n ok upgrade", width/2, height/2-150);
-    text("This is the\nworst upgrade", width/2+600, height/2-150);
+    text("Lucky", width/2-600, height/2-150);
+    text("Genius", width/2, height/2-150);
+    text("Health", width/2+600, height/2-150);
+    fill(0, 179, 30);
+    textAlign(LEFT);
+    textSize(20);
+    text("+1 Luck", width/2-750, height/2+150);
+    text("+1 IQ", width/2-150, height/2+150);
+    text("+1 Health", width/2+450, height/2+150);
   }
 }
 void renderStartButton() {
@@ -1162,7 +1293,7 @@ String[] upgradeDescriptions = {
   "Trade", "+5% Reload Speed\n+7 Damage", "Trade", "+50% Reload Speed\n+15 Damage", "Trade", "+500% Reload Speed\n+100 Damage",
   "Poison", "+4 poison per second", "Accurate lasers", "-75% laser scatter", "Lightning", "+6 Lightning Damage\n+3 Lightning bounce",
   "Reload", "-25% Reload Speed", "Damage", "+6 Damage", "Laser Speed", "+3 Laser Speed",
-  "Sniper", "+1 penetration\n+7 Laser Speed\n-75% Laser Scatter\n+35% Reload Speed", "Minigun", "-50% Reload Speed\n-2 Laser Speed\n+100% Laser Scatter\n-25% Damage", "Rammer", "+30 Body Damage\n+10 Body Poison\n-50% screen shrink\n-6 Damage",
+  "Sniper", "+1 penetration\n+7 Laser Speed\n-75% Laser Scatter\n+35% Reload Speed", "Minigun", "-50% Reload Speed\n-2 Laser Speed\n+100% Laser Scatter\n-40% Damage", "Rammer", "+30 Body Damage\n+10 Body Poison\n-50% screen shrink\n-6 Damage",
   "Movement\nSpeed", "+20% movement speed", "Body damage", "+20 Body damage", "Body\nKnockback", "+5 knockback when \nenemies hit you",
   "Penetration", "+1 laser penetration\npenetration allows the laser\nto go through enemies", "Expand", "+40 wall expand\nLasers will expand the wall more", "Lightning", "+5 Lightning damage\n+2 Lightning bounce",
   "Knockback", "+3 Knockback", "Frozen Lasers", "Slows down enemies. \n-25% movement speed to enemies", "Stun Lasers", "+0.4 seconds of stun time",
@@ -1172,9 +1303,10 @@ String[] upgradeDescriptions = {
   "Gambler", "+2% chance to do 9x damage\n+10% chance to shoot 3 lasers \nat once\n+1% chance to arrest an\nenemy for plagiarism", "Attack", "-15% Reload Speed\n+3 Damage\n+1 Laser Speed", "Stop", "+0.5 Knockback\n-10% movement speed to enemies\n+0.1 seconds of stun time",
   "Lightning", "+8 Lightning damage\n+5 Lightning bounce", "Damage aura", "+15 aura damage\n+300 aura radius", "Fat", "-75% screen shrink\n-50% movement speed\n+50% player size",
   "Exploding\nlasers", "+14 explosion\nEnemies will explode upon death", "Poison", "+8 poison\n+25 body poison", "DMCA", "+2% chance to arrest an\nenemy for plagiarism",
-  "Pacifist", "Trades all your damage \nfor reload\n1 damage -> -4% reload", "Expand", "+50 wall expand", "Confusion", "+10% chance to confuse an enemy",
+  "Pacifist", "Trades all your damage \nfor reload\n1 damage -> -4% reload", "Expand", "+50 wall expand", "Confusion", "+10% chance to confuse an enemy\nfor 5 seconds",
   "Turtle", "-90% movement speed\n+100% damage\n-90% screen shrink\n+80 body damage", "Laser SPEED", "+10 laser speed\n+1 penetration", "Good night", "+10 seconds of stun time\n+500% laser reload",
   // wave 40
+  "Shrinker", "-3% enemy size\n-3% enemy health\n+3% enemy speed", "Expander", "+3% enemy size\n+3% enemy health\n-3% enemy speed", "Cancer", "+4% enemy mutate chance",
 };
 
 void setup() {
@@ -1187,7 +1319,11 @@ void setup() {
   frameRate(60);
   //player.reloadSpeed = 30;
   //player.shrinkRate = 0;
-  //player.confusionChance = 1;
+  //player.explosion = 50;
+  //player.laserDamage = 44;
+  //player.laserKnockback = 10000;
+  //player.laserFreeze = 0.5;
+  //player.laserPenetration = 5;
 }
 
 // Runs continuously every frame
@@ -1293,19 +1429,19 @@ void keyPressed() {
       username = username.substring(0, username.length()-1);
     }
   }
-  if (key == 'a') {
+  if (key == 'a' || key == 'A') {
     keys[0] = -1;
   }
-  if (key == 's') {
+  if (key == 's' || key == 'S') {
     keys[1] = 1;
   }
-  if (key == 'w') {
+  if (key == 'w' || key == 'W') {
     keys[2] = -1;
   }
-  if (key == 'd') {
+  if (key == 'd' || key == 'D') {
     keys[3] = 1;
   }
-  if (key == 'n') {
+  if (key == 'n' || key == 'N') {
     waveTimer = -60000;
     gameOver = false;
     window.targetLeft = -10;
@@ -1317,6 +1453,11 @@ void keyPressed() {
     player.escape();
   }
   if (state == "Instructions"&&keyCode == ENTER) {
+    try {
+        Integer.parseInt(username);
+        wave = Integer.parseInt(username);
+    } catch (NumberFormatException e) {
+    }
     waveTimer = time;
     window.targetLeft = 700;
     window.targetRight = 1200;
@@ -1329,16 +1470,16 @@ void keyPressed() {
 // Detects when key up
 void keyReleased() {
   // Checks for ASWD movement
-  if (key == 'a') {
+  if (key == 'a' || key == 'A') {
     keys[0] = 0;
   }
-  if (key == 's') {
+  if (key == 's' || key == 'S') {
     keys[1] = 0;
   }
-  if (key == 'w') {
+  if (key == 'w' || key == 'W') {
     keys[2] = 0;
   }
-  if (key == 'd') {
+  if (key == 'd' || key == 'D') {
     keys[3] = 0;
   }
 } // End of function
@@ -1452,7 +1593,7 @@ void mousePressed() {
       if (wave == 28) {
         player.laserSpeed -= 2;
         player.laserScatter *= 2;
-        player.laserDamage *= 0.75;
+        player.laserDamage *= 0.6;
         player.reloadSpeed *= 0.5;
       }
       if (wave == 29) player.bodyDamage += 20;
@@ -1567,6 +1708,5 @@ void mousePressed() {
     }
   }
 }
-
 
 
