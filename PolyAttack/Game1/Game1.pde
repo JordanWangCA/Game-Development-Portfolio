@@ -65,8 +65,6 @@ class laser {
     return false;
   }
   void render() { // Draws laser
-    rotate(0);
-    translate(0, 0); // Reset transforms
     strokeWeight(6);
     stroke(5, 150, 255);
     line(x-window.left, y-window.up, x+dx*15-window.left, y+dy*15-window.up); // Inner
@@ -76,6 +74,7 @@ class laser {
   }
 } // End of class
 int[] keys = {0, 0, 0, 0};
+int[] reloadColors = {#9e9e9e,#c40000,#2676ff,#14ad00};
 class Player {
   // Attributes
   float x, y;
@@ -114,7 +113,21 @@ class Player {
     fill(209, 144, 4);
     translate(x-window.left, y-window.up);
     rotate(-atan2(mouseX-x+window.left, mouseY-y+window.up)+PI);
-    quad(0, -10*size, -10*size, 18*size, 0, 8*size, 10*size, 18*size);
+    quad(0, -16*size, -10*size, 14*size, 0, 4*size, 10*size, 14*size);
+    // Render reload circle
+    noFill();
+    resetMatrix();
+    translate(x-window.left, y-window.up);
+    rotate(-HALF_PI);
+    strokeWeight(5);
+    stroke(reloadColors[loadedLasers]);
+    arc(0,0,75,75,TWO_PI*(millis()-lastReload)/reloadSpeed,TWO_PI);
+    if(loadedLasers<maxLoadedLasers){
+      stroke(reloadColors[loadedLasers+1]);
+      arc(0,0,75,75,0,TWO_PI*(millis()-lastReload)/reloadSpeed);
+    }else{
+      circle(0,0,75);
+    }
   }
 } // End of class
 Player player = new Player(950, 450); // Create a new player
@@ -131,27 +144,28 @@ void draw() {
   window.move();
   background(200); // Grey background
   player.move();
-  if (millis() - player.lastReload > player.reloadSpeed){
+  if (millis() - player.lastReload > player.reloadSpeed){ // Reload lasers
     player.lastReload = millis();
     player.loadedLasers += 1;
-    if (player.loadedLasers > player.maxLoadedLasers){
+    if (player.loadedLasers > player.maxLoadedLasers){ // Prevent lasers from going over max
       player.loadedLasers = player.maxLoadedLasers;
     }
   }
   if ((mousePressed && mouseButton == LEFT||keyPressed && key == ' ') && millis() - player.lastShot > 100 && player.loadedLasers > 0) { // Shoot laser
+    if (player.loadedLasers == player.maxLoadedLasers){
+      player.lastReload = millis();
+    }
     player.lastShot = millis();
     player.loadedLasers -= 1;
     lasers.add(new laser(player.x, player.y, sin(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)), cos(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up))));
   }
   // Background grid
+  strokeWeight(0);
+  stroke(0);
   for (float i = 40-window.left%40; i<window.right-window.left; i+=40){
-    strokeWeight(0);
-    stroke(0);
     line(i,0,i,window.down-window.up);
   }
   for (float i = 40-window.up%40; i<window.down-window.up; i+=40){
-    strokeWeight(0);
-    stroke(0);
     line(0,i,window.right-window.left,i);
   }
   for (int i = lasers.size()-1; i>=0; i--) { // Process each laser
