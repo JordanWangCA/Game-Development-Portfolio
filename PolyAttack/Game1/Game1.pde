@@ -661,7 +661,7 @@ void processLasers() {
                   closestEnemy = enemies.get(l);
                 }
               }
-              if (closestEnemy!=null&&closest<90000+closestEnemy.size*2) {
+              if (closestEnemy!=null&&closest<360000) {
                 closestEnemy.damage(player.lightningDamage, 3);
                 stroke(255);
                 strokeWeight(10);
@@ -919,19 +919,19 @@ String[] upgradeDescriptions = {
   "Movement\nSpeed", "+20% movement speed", "Body damage", "+10 Body damage", "Body\nKnockback", "+2.5 knockback when \nenemies hit you",
   "Poison", "+2 poison per second", "Accurate lasers", "-50% laser scatter", "Charged lasers", "+1 laser charge.\nCharged lasers do more damage.\nLet the laser reload more to charge.",
   "Reload", "-25% Reload Speed", "Damage", "+3 Damage", "Laser Speed", "+2 Laser Speed",
-  "Knockback", "+1.5 Knockback", "Frozen Lasers", "Slows down enemies. \n-20% movement speed to enemies", "Stun Lasers", "+0.3 seconds of stun time",
+  "Knockback", "+1.5 Knockback", "Frozen Lasers", "Slows down enemies. \n-20% movement speed to enemies", "Stun Lasers", "+0.25 seconds of stun time",
   "Critical hit", "+4% chance to do 9x damage", "Triple Lasers", "+20% chance to shoot 3 lasers \nat once", "DMCA", "+1% chance to arrest an\nenemy for plagiarism",
   "Penetration", "+1 laser penetration\npenetration allows the laser\nto go through enemies", "Expand", "+40 wall expand\nLasers will expand the wall more", "Lightning", "+5 Lightning damage\n+2 Lightning bounce",
   "Reload", "-30% Reload Speed", "Damage", "+4 Damage", "Laser Speed", "+2 Laser Speed",
   "Exploding\nEnemies", "+10 explosion\nEnemies will explode upon death", "Body poison", "+7 body poison\nEnemies will get poisoned \nwhen they hit you", "Damage aura", "+5 aura damage\n+300 aura radius\nEnemies near you will take \ndamage",
   "Poison", "+3 poison per second", "Accurate lasers", "-75% laser scatter", "Charged lasers", "+1 laser charge.\nCharged lasers do more damage.\nLet the laser reload more to charge.",
-  "Knockback", "+2 Knockback", "Frozen Lasers", "Slows down enemies. \n-25% movement speed to enemies", "Stun Lasers", "+0.5 seconds of stun time",
+  "Knockback", "+2 Knockback", "Frozen Lasers", "Slows down enemies. \n-25% movement speed to enemies", "Stun Lasers", "+0.3 seconds of stun time",
   "Critical hit", "+4% chance to do 9x damage", "Triple Lasers", "+20% chance to shoot 3 lasers \nat once", "DMCA", "+1% chance to arrest an\nenemy for plagiarism",
   "Movement\nSpeed", "+20% movement speed", "Body damage", "+20 Body damage", "Body\nKnockback", "+5 knockback when \nenemies hit you",
   "Reload", "-30% Reload Speed", "Damage", "+6 Damage", "Laser Speed", "+3 Laser Speed",
   "Armor", "-40% screen shrink", "Lightning", "+2 Lightning damage\n+7 Lightning bounce", "Escape", "Press ENTER to teleport\nto somewhere random\non the map\nRecharges every wave",
   "Exploding\nlasers", "+12 explosion\nEnemies will explode upon death", "Body poison", "+8 body poison\nEnemies will get poisoned \nwhen they hit you", "Damage aura", "+7 aura damage\n+200 aura radius\nEnemies near you will take \ndamage",
-  "Knockback", "+3 Knockback", "Frozen Lasers", "Slows down enemies. \n-25% movement speed to enemies", "Stun Lasers", "+0.75 seconds of stun time",
+  "Knockback", "+3 Knockback", "Frozen Lasers", "Slows down enemies. \n-25% movement speed to enemies", "Stun Lasers", "+0.35 seconds of stun time",
   "Gambler", "+2% chance to do 9x damage\n+10% chance to shoot 3 lasers \nat once\n+1% chance to arrest an\nenemy for plagiarism", "Attack", "-15% Reload Speed\n+3 Damage\n+1 Laser Speed", "Stop", "+0.5 Knockback\n-10% movement speed to enemies\n+0.1 seconds of stun time",
   "Reload", "-30% Reload Speed", "Damage", "+6 Damage", "Laser Speed", "+3 Laser Speed",
   "Movement\nSpeed", "+20% movement speed", "Body damage", "+20 Body damage", "Body\nKnockback", "+5 knockback when \nenemies hit you",
@@ -943,7 +943,7 @@ String[] upgradeDescriptions = {
   "Movement\nSpeed", "+20% movement speed", "Body damage", "+20 Body damage", "Body\nKnockback", "+5 knockback when \nenemies hit you",
   "Penetration", "+1 laser penetration\npenetration allows the laser\nto go through enemies", "Expand", "+40 wall expand\nLasers will expand the wall more", "Lightning", "+5 Lightning damage\n+2 Lightning bounce",
   // wave 31
-  "Knockback", "+3 Knockback", "Frozen Lasers", "Slows down enemies. \n-25% movement speed to enemies", "Stun Lasers", "+0.8 seconds of stun time",
+  "Knockback", "+3 Knockback", "Frozen Lasers", "Slows down enemies. \n-25% movement speed to enemies", "Stun Lasers", "+0.4 seconds of stun time",
   "Critical hit", "+4% chance to do 9x damage", "Triple Lasers", "+20% chance to shoot 3 lasers \nat once", "DMCA", "+1% chance to arrest an\nenemy for plagiarism",
   "Body poison", "+15 body poison", "Body Damage", "+50 body damage", "Armor", "-60% screen srhink",
   "Reload", "-25% Reload Speed", "Damage", "+6 Damage", "Laser Speed", "+3 Laser Speed",
@@ -1201,7 +1201,7 @@ void mousePressed() {
       if (wave == 5) player.bodyKnockback += 2500;
       if (wave == 6) player.maxChargedLasers += 1;
       if (wave == 7) player.laserSpeed += 2;
-      if (wave == 8) player.laserStun += 300;
+      if (wave == 8) player.laserStun += 250;
       if (wave == 9) player.DMCAChance += 0.01;
       if (wave == 10) {
         player.lightningDamage += 5;
@@ -1213,7 +1213,7 @@ void mousePressed() {
         player.auraRange += 300;
       }
       if (wave == 13) player.maxChargedLasers += 1;
-      if (wave == 14) player.laserStun += 500;
+      if (wave == 14) player.laserStun += 300;
       if (wave == 15) player.DMCAChance += 0.01;
       if (wave == 16) player.bodyKnockback += 5000;
       if (wave == 17) player.laserSpeed += 3;
@@ -1222,7 +1222,7 @@ void mousePressed() {
         player.auraDamage += 7;
         player.auraRange += 200;
       }
-      if (wave == 20) player.laserStun += 750;
+      if (wave == 20) player.laserStun += 350;
       if (wave == 21) {
         player.laserKnockback += 500;
         player.laserFreeze *= 0.9;
@@ -1251,7 +1251,7 @@ void mousePressed() {
         player.lightningDamage += 5;
         player.lightningBounces += 2;
       }
-      if (wave == 31) player.laserStun += 800;
+      if (wave == 31) player.laserStun += 400;
       if (wave == 32) player.DMCAChance += 0.01;
       if (wave == 33) player.shrinkRate *= 0.5;
       if (wave == 34) player.laserSpeed += 3;
