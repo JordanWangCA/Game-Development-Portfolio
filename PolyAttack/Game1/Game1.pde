@@ -195,6 +195,21 @@ class Enemy {
       maxHealth = 30;
       speed = 3;
     }
+    if (type == -10) {
+      size = 100;
+      maxHealth = 400;
+      speed = 3;
+    }
+    if (type == -11) {
+      size = 50;
+      maxHealth = 100;
+      speed = 6;
+    }
+    if (type == -12) {
+      size = 25;
+      maxHealth = 25;
+      speed = 9;
+    }
     health = maxHealth;
   }
   Enemy(float _x, float _y, int _type, float _angle) {
@@ -203,27 +218,35 @@ class Enemy {
   }
   void move() {
     float dir = atan2(x-player.x, y-player.y);
+    x += (targetx-x)*0.1;
+    y += (targety-y)*0.1;
     if (type == -1) {
-      x += cos(angle+PI/2)*speed;
-      y -= sin(angle+PI/2)*speed;
+      targetx += cos(angle+PI/2)*speed;
+      targety -= sin(angle+PI/2)*speed;
       if (x<0||x>1920||y<0||y>1000) {
         deathTimer += 1;
       }
     } else if (type == 6) {
       if (pow(player.x-x, 2)+pow(player.y-y, 2)>90000) {
-        x -= sin(dir)*speed;
-        y -= cos(dir)*speed;
+        targetx -= sin(dir)*speed;
+        targety -= cos(dir)*speed;
       } else {
-        x += sin(dir)*speed;
-        y += cos(dir)*speed;
+        targetx += sin(dir)*speed;
+        targety += cos(dir)*speed;
       }
-      if (millis()-lastAttack>2000){
+      if (millis()-lastAttack>2000) {
         lastAttack = millis();
         enemies.add(new Enemy(x, y, -2, dir));
       }
+    } else if (type == -10||type == -11||type == -12) {
+      if (x<size||x>1920-size||y<size||y>1000-size) {
+        angle = atan2(x-player.x, y-player.y);
+      }
+      targetx -= sin(angle)*speed;
+      targety -= cos(angle)*speed;
     } else {
-      x -= sin(dir)*speed;
-      y -= cos(dir)*speed;
+      targetx -= sin(dir)*speed;
+      targety -= cos(dir)*speed;
     }
   }
   void render() {
@@ -233,7 +256,7 @@ class Enemy {
     size = size*0.9;
     translate(x-window.left, y-window.up);
     if (type == 1) {
-      fill(100, 100, 100, 255-255*deathTimer);
+      fill(200, 200, 200, 255-255*deathTimer);
       rect(-size, -size, size*2, size*2);
     }
     if (type == 2) {
@@ -285,6 +308,10 @@ class Enemy {
       }
       endShape(CLOSE);
     }
+    if (type == -10||type == -11||type == -12) {
+      fill(200, 200, 200, 255-255*deathTimer);
+      rect(-size, -size, size*2, size*2);
+    }
     size = size/0.9;
     if (deathTimer == 0) {
       scale(1);
@@ -298,6 +325,11 @@ class Enemy {
     resetMatrix();
   }
   void damage(float amount) {
+    if (type == 6) {
+      float dir = atan2(x-player.x, y-player.y);
+      targetx += cos(dir)*random(-100, 100);
+      targety += sin(dir)*random(-100, 100);
+    }
     health -= amount;
     if (health <= 0) {
       deathTimer = 0.1;
@@ -306,7 +338,23 @@ class Enemy {
           enemies.add(new Enemy(x+sin(a) * 20, y+cos(a) * 20, -1, a));
         }
       }
+      if (type == -10) {
+        enemies.add(new Enemy(x-size/2, y-size/2, -11, angle));
+        enemies.add(new Enemy(x-size/2, y+size/2, -11, angle));
+        enemies.add(new Enemy(x+size/2, y-size/2, -11, angle));
+        enemies.add(new Enemy(x+size/2, y+size/2, -11, angle));
+      }
+      if (type == -11) {
+        enemies.add(new Enemy(x-size/2, y-size/2, -12, angle));
+        enemies.add(new Enemy(x-size/2, y+size/2, -12, angle));
+        enemies.add(new Enemy(x+size/2, y-size/2, -12, angle));
+        enemies.add(new Enemy(x+size/2, y+size/2, -12, angle));
+      }
     }
+  }
+  void knockback(float angle, float amount) {
+    targetx += sin(angle)*amount/size;
+    targety += cos(angle)*amount/size;
   }
 } // End of class
 
@@ -346,7 +394,13 @@ void processEnemies () {
 }
 
 void spawnEnemies() {
-  if (spawnNextEnemy<time && time-waveTimer < 30000) { // Spawn enemy randomly
+  if (wave == 10) {
+    if (!bossSpawned) {
+      bossSpawned = true;
+      enemies.add(new Enemy(player.x+400, player.y, -10, PI/4));
+    }
+  } else if (spawnNextEnemy<time && time-waveTimer < 30000) { // Spawn enemy randomly
+    bossSpawned = false;
     spawnNextEnemy = time + random(45000/(wave+8), 80000/(wave+8));
     float randx = random(1920);
     float randy = random(1000);
@@ -389,7 +443,8 @@ void detectEnemyCollision() {
   for (int j = enemies.size()-1; j>=0; j--) {
     if ((player.x-enemies.get(j).x)*(player.x-enemies.get(j).x)+(player.y-enemies.get(j).y)*(player.y-enemies.get(j).y)<enemies.get(j).size*enemies.get(j).size) {
       if (enemies.get(j).deathTimer == 0) {
-        enemies.get(j).damage(100);
+        enemies.get(j).damage(10);
+        enemies.get(j).knockback(atan2(enemies.get(j).x-player.x, enemies.get(j).y-player.y), 2500);
         window.targetLeft += 50;
         window.targetRight -= 50;
         window.targetUp += 50;
@@ -452,7 +507,7 @@ void checkGameOver() {
 // Global variabless
 ArrayList<Enemy> enemies = new ArrayList<Enemy>();
 int waveTimer = 0;
-int wave = 30;
+int wave = 10;
 boolean gameOver=false;
 int time;
 PFont font;
@@ -461,6 +516,7 @@ Window window = new Window(700, 1200, 200, 700);
 int[] keys = {0, 0, 0, 0};
 int[] reloadColors = {#9e9e9e, #c40000, #2676ff, #14ad00, #dbd144};
 float[] spawnChance = {0, 0.8, 0.92, 0.95, 0.98, 0.99};
+boolean bossSpawned = false;
 
 // Runs once
 void setup() {
@@ -489,6 +545,10 @@ void draw() {
     detectEnemyCollision();
   }
   drawWaveBar();
+  window.targetLeft = -10;
+  window.targetRight = 1910;
+  window.targetUp = 0;
+  window.targetDown = 1000;
 } // End of function
 
 // Detects when key down
