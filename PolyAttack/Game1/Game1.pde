@@ -91,7 +91,7 @@ class Player {
   int reloadSpeed = 100;
   int lastReload = 0;
   int loadedLasers = 0;
-  int maxLoadedLasers = 2;
+  int maxLoadedLasers = 3;
   int health = 100;
   int maxHealth = 100;
   float movementSpeed = 1.1;
@@ -146,7 +146,7 @@ class Player {
 Player player = new Player(950, 450); // Create a new player
 ArrayList<Laser> lasers = new ArrayList<Laser>(); // Create a list of lasers
 class Enemy {
-  float x, y, health, size, maxHealth, deathTimer, type, speed;
+  float x, y, health, size, maxHealth, deathTimer, type, speed, angle;
   Enemy(float _x, float _y, int _type) {
     x = _x;
     y = _y;
@@ -167,11 +167,33 @@ class Enemy {
       maxHealth = 55;
       speed = 0.8;
     }
+    if (type == 4) {
+      size = 50;
+      maxHealth = 80;
+      speed = 0.6;
+    }
+    if (type == -1) {
+      size = 20;
+      maxHealth = 10;
+      speed = 2;
+    }
     health = maxHealth;
   }
+  Enemy(float _x, float _y, int _type, float _angle) {
+    this(_x, _y, _type);
+    angle = _angle;
+  }
   void move() {
-    x -= sin(atan2(x-player.x, y-player.y))*speed;
-    y -= cos(atan2(x-player.x, y-player.y))*speed;
+    if (type == -1) {
+      x += cos(angle+PI/2)*speed;
+      y+= sin(angle+PI/2)*speed;
+      if (x<0||x>1920||y<0||y>1000){
+        deathTimer += 1;
+      }
+    } else {
+      x -= sin(atan2(x-player.x, y-player.y))*speed;
+      y -= cos(atan2(x-player.x, y-player.y))*speed;
+    }
   }
   void render() {
     stroke(0, 0, 0, 255-255*deathTimer);
@@ -189,10 +211,25 @@ class Enemy {
     }
     if (type == 3) {
       fill(66, 135, 245, 255-255*deathTimer);
-      float angle = TWO_PI / 5;
       beginShape();
-      for (float a = 0; a < TWO_PI; a += angle) {
+      for (float a = 0; a < TWO_PI; a += TWO_PI / 5) {
         vertex(sin(a) * size, cos(a) * size);
+      }
+      endShape(CLOSE);
+    }
+    if (type == 4) {
+      fill(255, 174, 0, 255-255*deathTimer);
+      beginShape();
+      for (float a = 0; a < TWO_PI; a += PI / 3) {
+        vertex(sin(a) * size, cos(a) * size);
+      }
+      endShape(CLOSE);
+    }
+    if (type == -1) {
+      fill(255, 174, 0, 255-255*deathTimer);
+      beginShape();
+      for (float a = 0; a < TWO_PI; a += TWO_PI / 3) {
+        vertex(-sin(a+angle) * size, -cos(a+angle) * size);
       }
       endShape(CLOSE);
     }
@@ -212,6 +249,11 @@ class Enemy {
     health -= amount;
     if (health <= 0) {
       deathTimer = 0.1;
+      if (type == 4) {
+        for (float a = PI/6; a < TWO_PI; a += PI/3) {
+          enemies.add(new Enemy(x+sin(a) * 20, y+cos(a) * 20, -1, a));
+        }
+      }
     }
   }
 } // End of class
@@ -280,14 +322,14 @@ void reloadLasers() {
 }
 
 void shootLasers() {
-  if ((mousePressed && mouseButton == LEFT||keyPressed && key == ' ') && time - player.lastShot > 100 && player.loadedLasers > 0) { // Shoot laser
+  if ((mousePressed && mouseButton == LEFT||keyPressed && key == ' ') && time - player.lastShot > 50 && player.loadedLasers > 0) { // Shoot laser
     if (player.loadedLasers == player.maxLoadedLasers) {
       player.lastReload = time;
     }
     player.lastShot = time;
-    player.loadedLasers -= 1;
     float randomAngle = random(-0.1, 0.1);
-    lasers.add(new Laser(player.x, player.y, sin(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle), cos(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle), 5, 10));
+    lasers.add(new Laser(player.x, player.y, sin(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle), cos(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle), 5, pow(player.loadedLasers, 1.5)*10));
+    player.loadedLasers = 0;
   }
 }
 
@@ -358,7 +400,7 @@ void checkGameOver() {
 // Global variables
 ArrayList<Enemy> enemies = new ArrayList<Enemy>();
 int waveTimer = 0;
-int wave = 1;
+int wave = 20;
 boolean gameOver=false;
 int time;
 PFont font;
@@ -367,7 +409,7 @@ PImage backgroundGrid;
 Window window = new Window(700, 1200, 200, 700);
 int[] keys = {0, 0, 0, 0};
 int[] reloadColors = {#9e9e9e, #c40000, #2676ff, #14ad00, #dbd144};
-float[] spawnChance = {0, 0.8, 0.92};
+float[] spawnChance = {0, 0.8, 0.92, 0.95};
 
 // Runs once
 void setup() {
@@ -432,5 +474,6 @@ void keyReleased() {
     keys[3] = 0;
   }
 } // End of function
+
 
 
