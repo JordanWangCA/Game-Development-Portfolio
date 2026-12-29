@@ -129,6 +129,9 @@ class Player {
   boolean escapeReady = true;
   float explosion = 0;
   float confusionChance = 0;
+  int enemiesKilled = 0;
+  float damageDealt = 0;
+  int lasersShot = 0;
   Player(float _x, float _y) {
     x = _x;
     y = _y;
@@ -206,7 +209,8 @@ class Player {
 Player player = new Player(950, 450); // Create a new player
 ArrayList<Laser> lasers = new ArrayList<Laser>(); // Create a list of lasers
 class Enemy {
-  float x, y, targetx, targety, health, size, maxHealth, deathTimer, type, speed, angle, lastAttack, speedCoefficient = 1, stunBegin = -player.laserStun, stunTime = 0, poison = 0, id = random(1.0), vel = 0;
+  float x, y, targetx, targety, health, size, maxHealth, deathTimer, type, speed, angle, lastAttack, speedCoefficient = 1, stunBegin = -player.laserStun, stunTime = 0, poison = 0, id = random(1.0), vel = 0, cx, cy;
+  boolean confused = false;
   Enemy(float _x, float _y, int _type) {
     x = _x;
     y = _y;
@@ -348,6 +352,12 @@ class Enemy {
     if (upgrading) {
       return;
     }
+    float px = player.x;
+    float py = player.y;
+    if (confused) {
+      px = cx;
+      py = cy;
+    }
     if (x<-1000||x>2920||y<-1000||y>2000) {
       deathTimer += 1;
     }
@@ -356,11 +366,11 @@ class Enemy {
     }
     if (deathTimer == 0) {
       damage(poison/60, 2);
-      if (sq((player.x-x))+sq((player.y-y))<sq(size+player.auraRange/2)) {
+      if (sq((px-x))+sq((py-y))<sq(size+player.auraRange/2)) {
         damage(player.auraDamage/60, 3);
       }
     }
-    float dir = atan2(x-player.x, y-player.y);
+    float dir = atan2(x-px, y-py);
     if (type == -30) {
       if (lastAttack == 1) {
         x += sin(atan2(targetx-x, targety-y))*25;
@@ -412,7 +422,7 @@ class Enemy {
         deathTimer += 1;
       }
     } else if (type == 8) {
-      if (pow(player.x-x, 2)+pow(player.y-y, 2)>50000) {
+      if (pow(px-x, 2)+pow(py-y, 2)>50000) {
         targetx -= sin(dir)*speed;
         targety -= cos(dir)*speed;
       } else {
@@ -426,8 +436,8 @@ class Enemy {
     } else if (type == 10) {
       if (lastAttack == 0) {
         lastAttack = 1;
-        targetx = player.x - 300*sin(dir);
-        targety = player.y - 300*cos(dir);
+        targetx = px - 300*sin(dir);
+        targety = py - 300*cos(dir);
         angle = dir;
       } else if (lastAttack == 1) {
         vel += speed;
@@ -457,14 +467,14 @@ class Enemy {
       }
     } else if (type == -10||type == -11||type == -12) {
       if (x<size||x>1920-size||y<size||y>1000-size) {
-        angle = atan2(x-player.x, y-player.y);
+        angle = atan2(x-px, y-py);
       }
       targetx -= sin(angle)*speed;
       targety -= cos(angle)*speed;
     } else if (type == -20) {
       angle += 0.01;
-      targetx = cos(angle)*500+player.x;
-      targety = sin(angle)*500+player.y;
+      targetx = cos(angle)*500+px;
+      targety = sin(angle)*500+py;
       if (random(1.0)<0.001) {
         enemies.add(new Enemy(x, y, 4));
       }
@@ -476,8 +486,8 @@ class Enemy {
       }
     } else if (type == -21) {
       angle += 0.01;
-      targetx = cos(angle+PI)*500+player.x;
-      targety = sin(angle+PI)*500+player.y;
+      targetx = cos(angle+PI)*500+px;
+      targety = sin(angle+PI)*500+py;
       if (time-lastAttack>1500) {
         lastAttack = time;
         for (float a = PI/3; a < TWO_PI; a += PI/3) {
@@ -494,16 +504,16 @@ class Enemy {
         } else {
           size = 20;
           lastAttack = 1;
-          targetx = 1.9*player.x - 0.9*x;
-          targety = 1.9*player.y - 0.9*y;
+          targetx = 1.9*px - 0.9*x;
+          targety = 1.9*py - 0.9*y;
         }
       } else if (lastAttack == 1) {
         if (sq(targetx-x) + sq(targety-y) < 630) {
           if (random(1.0)<0.5) {
             lastAttack = 2;
           } else {
-            targetx = 1.9*player.x - 0.9*x;
-            targety = 1.9*player.y - 0.9*y;
+            targetx = 1.9*px - 0.9*x;
+            targety = 1.9*py - 0.9*y;
           }
         }
       } else if (lastAttack == 2) {
@@ -522,6 +532,12 @@ class Enemy {
     speed = speed/speedCoefficient;
   }
   void render() {
+    float px = player.x;
+    float py = player.y;
+    if (confused) {
+      px = cx;
+      py = cy;
+    }
     resetMatrix();
     stroke(0, 0, 0, 255-255*deathTimer);
     strokeWeight(size/10);
@@ -578,9 +594,9 @@ class Enemy {
     }
     if (type == 8) {
       fill(66, 245, 230, 255-255*deathTimer);
-      rotate(-atan2(player.x-x, player.y-y)+PI);
+      rotate(-atan2(px-x, py-y)+PI);
       quad(-size/2, 0, size/2, 0, size, size, -size, size);
-      rotate(atan2(player.x-x, player.y-y)-PI);
+      rotate(atan2(px-x, py-y)-PI);
     }
     if (type == 9) {
       fill(148, 3, 252, 255-255*deathTimer);
@@ -626,7 +642,7 @@ class Enemy {
       endShape(CLOSE);
     }
     if (type == -2) {
-      angle = atan2(x-player.x, y-player.y);
+      angle = atan2(x-px, y-py);
       fill(66, 245, 230, 255-255*deathTimer);
       beginShape();
       for (float a = 0; a < TWO_PI; a += TWO_PI / 3) {
@@ -679,9 +695,16 @@ class Enemy {
     resetMatrix();
   }
   void damage(float amount, int damageType) {
+    float px = player.x;
+    float py = player.y;
+    if (confused) {
+      px = cx;
+      py = cy;
+    }
     if (deathTimer>0) {
       return;
     }
+    player.damageDealt += amount;
     if (damageType == 1) {
       speedCoefficient = player.laserFreeze;
       if (time-stunBegin>stunTime + 500) {
@@ -689,6 +712,13 @@ class Enemy {
         stunTime = player.laserStun;
       }
       poison = max(poison, player.laserPoison);
+      if (random(1.0)<player.confusionChance) {
+        if (!confused) {
+          confused = true;
+          cx = random(200,1720);
+          cy = random(200,800);
+        }
+      }
     }
     int damageColor = #c80000;
     if (damageType == 2) {
@@ -703,11 +733,11 @@ class Enemy {
     }
     if (type == 5&&damageType==1&&health>0) {
       float randomAngle = random(0, TWO_PI);
-      targetx = player.x + cos(randomAngle)*600;
-      targety = player.y + sin(randomAngle)*600;
+      targetx = px + cos(randomAngle)*600;
+      targety = py + sin(randomAngle)*600;
     }
     if (type == 8&&damageType==1) {
-      float dir = atan2(x-player.x, y-player.y);
+      float dir = atan2(x-px, y-py);
       targetx += cos(dir)*random(-100, 100);
       targety += sin(dir)*random(-100, 100);
     }
@@ -855,6 +885,9 @@ void processEnemies () {
       enemies.get(i).deathTimer += 0.1;
       enemies.get(i).size *= 1.05;
       if (enemies.get(i).deathTimer > 1) {
+        if (enemies.get(i).type>0) {
+          player.enemiesKilled += 1;
+        }
         enemies.remove(i);
       }
     }
@@ -923,8 +956,10 @@ void shootLasers() {
     if (random(1.0)<player.criticalHitChance) {
       damageMultiplier = 9;
     }
+    player.lasersShot += 1;
     lasers.add(new Laser(player.x, player.y, sin(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle), cos(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle), player.laserSpeed, damageMultiplier*pow(player.chargedLasers, 1.5)*player.laserDamage));
     if (random(1.0)<player.tripleLaserChance) {
+      player.lasersShot += 2;
       lasers.add(new Laser(player.x, player.y, sin(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle+PI/6), cos(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle+PI/6), player.laserSpeed, damageMultiplier*pow(player.chargedLasers, 1.5)*player.laserDamage));
       lasers.add(new Laser(player.x, player.y, sin(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle-PI/6), cos(atan2(mouseX-player.x+window.left, mouseY-player.y+window.up)+randomAngle-PI/6), player.laserSpeed, damageMultiplier*pow(player.chargedLasers, 1.5)*player.laserDamage));
     }
@@ -986,12 +1021,32 @@ void drawWaveBar() {
   fill(0);
   text("Wave "+wave, width/2, 57);
   if (gameOver) {
+    if (window.left<0||enemies.size()>50) {
+      window.left = -10;
+      window.right = 1910;
+      window.up = 0;
+      window.down = 1000;
+    }
     fill(25, 42, 69, 200);
     noStroke();
     rect(0, 0, width, height);
     textSize(100);
     fill(255);
-    text("Game Over", width/2, height/2-50);
+    text("Game Over", width/2, height/2-100+100*cos(min(max((time-gameOverTimer-1000)/500.0,0),PI)));
+    textAlign(LEFT);
+    textSize(40);
+    fill(255, -3000+time-gameOverTimer);
+    text("Waves survived: "+(wave-1), width/2-200, height/2-100);
+    fill(255, -3500+time-gameOverTimer);
+    text("Enemies killed: "+player.enemiesKilled, width/2-200, height/2-50);
+    fill(255, -4000+time-gameOverTimer);
+    text("Damage dealt: "+int(player.damageDealt), width/2-200, height/2);
+    fill(255, -4500+time-gameOverTimer);
+    text("Lasers shot: "+player.lasersShot, width/2-200, height/2+50);
+    fill(255, -5000+time-gameOverTimer);
+    text("Bosses killed: "+min((wave-1)/10,5), width/2-200, height/2+100);
+    fill(255, -5500+time-gameOverTimer);
+    text("Secret boss killed: False", width/2-200, height/2+150);
   }
 }
 
@@ -1002,6 +1057,9 @@ void checkGameOver() {
     window.targetRight = 1910;
     window.targetUp = 0;
     window.targetDown = 1000;
+    if (gameOverTimer == 0) {
+      gameOverTimer = time;
+    }
   }
 }
 
@@ -1075,6 +1133,8 @@ String state = "Menu";
 PImage title;
 PImage start;
 float startButtonSize = 1;
+String username = "";
+int gameOverTimer = 0;
 String[] upgradeDescriptions = {
   "Reload", "-10% Reload Speed", "Damage", "+1 Damage", "Laser Speed", "+2 Laser Speed",
   "Knockback", "+1 Knockback", "Frozen Lasers", "Slows down enemies. \n-20% movement speed to enemies", "Stun Lasers", "+0.2 seconds of stun time",
@@ -1125,9 +1185,9 @@ void setup() {
   start = loadImage("startbutton.png");
   size(150, 150);
   frameRate(60);
-  player.reloadSpeed = 30;
-  player.shrinkRate = 0;
-  player.DMCAChance = 1;
+  //player.reloadSpeed = 30;
+  //player.shrinkRate = 0;
+  //player.confusionChance = 1;
 }
 
 // Runs continuously every frame
@@ -1159,10 +1219,6 @@ void draw() {
     if (upgrading) {
       upgrade();
     }
-    //window.targetLeft = -10;
-    //window.targetRight = 1910;
-    //window.targetUp = 0;
-    //window.targetDown = 1000;
   } else if (state == "Menu") {
     background(200);
     window.left = 50;
@@ -1205,12 +1261,38 @@ void draw() {
     textSize(20);
     textAlign(CENTER);
     text("(Press ENTER when you're ready!)", width/2, height-70);
+    stroke(0);
+    strokeWeight(5);
+    fill(250);
+    rect(width/2-200, height-150, 400, 50);
+    textFont(font2);
+    fill(0);
+    textSize(20);
+    textAlign(LEFT);
+    text("This is the tale of...", width/2-200, height-160);
+    textSize(30);
+    if (time%800<400) {
+      text(username, width/2-195, height-115);
+    } else {
+      text(username+"|", width/2-195, height-115);
+    }
+    fill(200);
+    noStroke();
+    rect(width/2+203, height-150, 400, 50);
   }
 } // End of function
 
 // Detects when key down
 void keyPressed() {
   // Checks for ASWD movement
+  if (state == "Instructions") {
+    if (key>=32&&key<127&&username.length()<24) {
+      username += key;
+    }
+    if (key == 8 && username.length()>0) {
+      username = username.substring(0, username.length()-1);
+    }
+  }
   if (key == 'a') {
     keys[0] = -1;
   }
@@ -1321,7 +1403,7 @@ void mousePressed() {
       }
       if (wave == 37) player.explosion += 14;
       if (wave == 38) {
-        player.reloadSpeed *= pow(0.96,player.laserDamage);
+        player.reloadSpeed *= pow(0.96, player.laserDamage);
         player.laserDamage = 0;
       }
       if (wave == 39) {
@@ -1485,5 +1567,6 @@ void mousePressed() {
     }
   }
 }
+
 
 
