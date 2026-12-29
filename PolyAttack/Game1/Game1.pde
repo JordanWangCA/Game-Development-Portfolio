@@ -241,8 +241,11 @@ class Enemy {
     deathTimer = 0;
     type = _type;
     lastAttack = 0;
-    if (type > 16) {
+    if (type == 17 || type == 18) {
       type = 16;
+    }
+    if (type == 20 || type == 21) {
+      type = 19;
     }
     if (type == 0) {
       size = 30;
@@ -329,6 +332,16 @@ class Enemy {
       maxHealth = 4000;
       speed = 4;
     }
+    if (type == 19) {
+      size = 30;
+      maxHealth = 1;
+      speed = 0;
+    }
+    if (type == -8) {
+      size = 20;
+      maxHealth = 1;
+      speed = 19;
+    }
     if (type == -5) {
       size = 60;
       maxHealth = 700;
@@ -412,7 +425,7 @@ class Enemy {
     if (type == -50) {
       size = 30;
       maxHealth = 100000;
-      speed = 1;
+      speed = 7;
     }
     if (random(1.0)<0.04&&type>0) {
       size *= 2;
@@ -463,7 +476,10 @@ class Enemy {
       }
     }
     float dir = atan2(x-px, y-py);
-    if (type == -30) {
+    if (type == -50) {
+      x += sin(atan2(targetx-x, targety-y))*speed;
+      y += cos(atan2(targetx-x, targety-y))*speed;
+    } else if (type == -30) {
       if (lastAttack == 1) {
         x += sin(atan2(targetx-x, targety-y))*25;
         y += cos(atan2(targetx-x, targety-y))*25;
@@ -554,16 +570,18 @@ class Enemy {
       }
     }
     if (type == -50) {
-      if (pow(px-x, 2)+pow(py-y, 2)>50000) {
-        targetx -= sin(dir)*speed;
-        targety -= cos(dir)*speed;
-      } else {
-        targetx += sin(dir)*speed;
-        targety += cos(dir)*speed;
+      if (pow(targetx-x, 2)+pow(targety-y, 2)<5000) {
+        targetx = random(0, 1920);
+        targety = random(0, 1000);
       }
       if (time-lastAttack>2500) {
         lastAttack = time;
-        //pass
+      }
+    }
+    if (type == 19) {
+      if (time-lastAttack>500) {
+        lastAttack = time;
+        enemies.add(new Enemy(x, y, -8));
       }
     }
     if (type == 6) {
@@ -724,8 +742,8 @@ class Enemy {
     if (isBossSummon) {
       for (int i = 0; i<enemies.size(); i++) {
         if (enemies.get(i).type == -50) {
-          targetx = enemies.get(i).x + sin(enemies.get(i).angle+type*TWO_PI/16) * 200;
-          targety = enemies.get(i).y + cos(enemies.get(i).angle+type*TWO_PI/16) * 200;
+          targetx = enemies.get(i).x + sin(enemies.get(i).angle+type*TWO_PI/16) * 200*(sin(time/1000.0)+1.3);
+          targety = enemies.get(i).y + cos(enemies.get(i).angle+type*TWO_PI/16) * 200*(sin(time/1000.0)+1.3);
           break;
         }
       }
@@ -923,6 +941,11 @@ class Enemy {
       }
       rotate(-rotate);
     }
+    if (type == 19) {
+      stroke(225, (sin(time/500.0)+1.1)*50);
+      fill(255, (sin(time/500.0)+1.1)*50);
+      quad(size, 0, 0, size, -size, 0, 0, -size);
+    }
     if (type == -7) {
       fill(255);
       stroke(225, 255-255*deathTimer);
@@ -945,6 +968,16 @@ class Enemy {
     }
     if (type == -1) {
       fill(255, 174, 0, 255-255*deathTimer);
+      beginShape();
+      for (float a = 0; a < TWO_PI; a += TWO_PI / 3) {
+        vertex(-sin(a+angle) * size, -cos(a+angle) * size);
+      }
+      endShape(CLOSE);
+    }
+    if (type == -8) {
+      angle = atan2(x-px, y-py);
+      stroke(225, (sin(time/500.0)+1.1)*50);
+      fill(255, (sin(time/500.0)+1.1)*50);
       beginShape();
       for (float a = 0; a < TWO_PI; a += TWO_PI / 3) {
         vertex(-sin(a+angle) * size, -cos(a+angle) * size);
@@ -1049,6 +1082,7 @@ class Enemy {
     if (deathTimer > 0) {
       return;
     }
+    if (type == -50 || lastAttack < 2000 && type == 16 || type == 19 || type == -8) return;
     float px = player.x;
     float py = player.y;
     if (time<confusion+5000) {
@@ -1161,7 +1195,7 @@ class Enemy {
     }
   }
   void knockback(float angle, float amount) {
-    if (type == -7) return;
+    if (type == -7 || type == -50 || type == 16 && lastAttack < 2000 || type == -8) return;
     targetx += sin(angle)*amount/size/2;
     targety += cos(angle)*amount/size/2;
   }
@@ -1530,7 +1564,7 @@ float spawnNextEnemy=1000;
 Window window = new Window(700, 1200, 200, 700);
 int[] keys = {0, 0, 0, 0};
 int[] reloadColors = {#9e9e9e, #c40000, #2676ff, #14ad00, #dbd144};
-float[] spawnChance = {0.9, 0.9831276482, 0.9972555436, 0.9995562441, 0.9999283176, 0.9999884225};
+float[] spawnChance = {0.9, 0.9831276482, 0.9972555436, 0.9995562441, 0.9999283176, 0.9999884225, 0.999999698011};
 ArrayList<DamageNumber>  damageNumbers = new ArrayList<DamageNumber>();
 boolean bossSpawned = false;
 boolean upgrading = false;
@@ -1759,10 +1793,17 @@ void keyPressed() {
     }
     catch (NumberFormatException e) {
     }
-    if (username == "Fast") waveLength = 15000;
-    if (username == "Faster") waveLength = 10000;
-    if (username == "Fastest") waveLength = 5000;
-    if (username == "Invincible") player.shrinkRate = 0;
+    if (username.equals("Fast")) waveLength = 15000;
+    if (username.equals("Faster")) waveLength = 10000;
+    if (username.equals("Fastest")) waveLength = 5000;
+    if (username.equals("Invincible")) player.shrinkRate = 0;
+    if (username.equals("Aimbot")) player.laserScatter = 69420;
+    if (username.equals("Hard")) {
+      for (int i = 0; i<6; i++) {
+        spawnChance[i] = pow(spawnChance[i],2);
+      }
+    }
+    if (username.equals("SPEED")) frameRate(240);
     waveTimer = time;
     window.targetLeft = 700;
     window.targetRight = 1200;
@@ -2048,6 +2089,5 @@ void mousePressed() {
     }
   }
 }
-
 
 
